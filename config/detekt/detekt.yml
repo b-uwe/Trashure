@@ -1,0 +1,20 @@
+# Builds upon detekt's default config (buildUponDefaultConfig = true).
+# Only Compose conventions are adjusted here. Never relax rules to get green.
+
+config:
+  validation: true
+
+build:
+  maxIssues: 0
+
+naming:
+  FunctionNaming:
+    ignoreAnnotated:
+      - Composable
+  TopLevelPropertyNaming:
+    constantPattern: '[A-Z][A-Za-z0-9]*'
+
+style:
+  UnusedPrivateMember:
+    ignoreAnnotated:
+      - Preview
