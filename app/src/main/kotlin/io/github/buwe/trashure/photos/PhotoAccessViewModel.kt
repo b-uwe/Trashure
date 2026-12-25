@@ -45,20 +45,28 @@ class PhotoAccessViewModel(
             askedStore.sawRationale = false
             loadJob =
                 viewModelScope.launch {
-                    val photos = withContext(ioDispatcher) { photoLibrary.photos() }
-                    mutableState.value = PhotoAccessState.Granted(photos)
+                    mutableState.value =
+                        try {
+                            PhotoAccessState.Granted(withContext(ioDispatcher) { photoLibrary.photos() })
+                        } catch (_: SecurityException) {
+                            // Revoked while loading: show the "no access" screen; the next refresh corrects it.
+                            notGranted(rationale = false)
+                        }
                 }
             return
         }
+        mutableState.value = notGranted(rationale)
+    }
+
+    private fun notGranted(rationale: Boolean): PhotoAccessState {
         if (rationale) askedStore.sawRationale = true
         // A dismissed dialog leaves rationale false as well, so only a rationale seen
         // earlier proves that a missing one means "refused twice".
-        mutableState.value =
-            when {
-                rationale -> PhotoAccessState.Refused
-                askedStore.sawRationale -> PhotoAccessState.Denied
-                askedStore.asked -> PhotoAccessState.Refused
-                else -> PhotoAccessState.NotAsked
-            }
+        return when {
+            rationale -> PhotoAccessState.Refused
+            askedStore.sawRationale -> PhotoAccessState.Denied
+            askedStore.asked -> PhotoAccessState.Refused
+            else -> PhotoAccessState.NotAsked
+        }
     }
 }

@@ -210,6 +210,30 @@ class PhotoAccessViewModelTest {
 
             assertEquals(PhotoAccessState.Refused, vm.state.value)
         }
+
+    // Access revoked between the check and the query: no crash, the normal "not allowed" path instead.
+    private fun revokedDuringLoad(): PhotoAccessState {
+        val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher)
+        vm.refresh(granted = true, rationale = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        return vm.state.value
+    }
+
+    @Test
+    fun revokedDuringLoadBeforeAnyAskShowsFirstAsk() =
+        runTest(dispatcher) {
+            assertEquals(PhotoAccessState.NotAsked, revokedDuringLoad())
+        }
+
+    // Even after an earlier rationale it is Refused, never Denied: the grant reset the denial path.
+    @Test
+    fun revokedDuringLoadAfterAskShowsRefusedNeverDenied() =
+        runTest(dispatcher) {
+            store.asked = true
+            store.sawRationale = true
+
+            assertEquals(PhotoAccessState.Refused, revokedDuringLoad())
+        }
 }
 
 private fun photos(count: Int) = List(count) { Uri.parse("content://media/external/images/media/$it") }
