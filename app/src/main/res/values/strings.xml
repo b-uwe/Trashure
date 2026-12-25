@@ -1,4 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name" translatable="false">Trashure</string>
+
+    <string name="access_explain_text">Trashure braucht Zugriff auf deine Fotos.</string>
+    <string name="access_explain_button">Zugriff erlauben</string>
+    <string name="access_refused_text">Ohne Zugriff kann Trashure nichts sortieren.</string>
+    <string name="access_refused_button">Nochmal fragen</string>
+    <string name="access_denied_title">Neustart nötig</string>
+    <string name="access_denied_text">Zugriff auf Fotos wurde zweimal abgelehnt. Erst nach einem Neustart kann Trashure erneut fragen.</string>
+    <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann erneut.</string>
+    <string name="access_denied_button">Zurücksetzen</string>
+
+    <plurals name="photo_count">
+        <item quantity="one">%d Foto</item>
+        <item quantity="other">%d Fotos</item>
+    </plurals>
 </resources>

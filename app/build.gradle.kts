@@ -70,6 +70,7 @@ dependencies {
     testImplementation(libs.androidx.test.ext.junit)
     testImplementation(platform(libs.androidx.compose.bom))
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
 
 // Guard tests scan every shipped source set, so they must rerun whenever those change,
@@ -91,7 +92,11 @@ detekt {
 
 // Shared by the total report and the debug variant: variant filters replace the global ones.
 val koverExcludedClasses = arrayOf("*.BuildConfig", "*.R", "*.R$*", "*.ComposableSingletons*")
-val koverExcludedAnnotations = arrayOf("androidx.compose.ui.tooling.preview.Preview")
+val koverExcludedAnnotations =
+    arrayOf(
+        "androidx.compose.ui.tooling.preview.Preview",
+        "io.github.buwe.trashure.ui.CoverageExcludedDispatch",
+    )
 
 kover {
     reports {

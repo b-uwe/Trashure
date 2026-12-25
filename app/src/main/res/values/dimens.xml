@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="start_title_padding_top">32dp</dimen>
-    <dimen name="start_title_padding_horizontal">20dp</dimen>
+    <dimen name="screen_padding_top">32dp</dimen>
+    <dimen name="screen_padding_horizontal">20dp</dimen>
+    <dimen name="content_spacing">16dp</dimen>
 </resources>
