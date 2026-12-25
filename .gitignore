@@ -20,6 +20,7 @@ local.properties
 
 # Team-internal, never committed
 DECISIONS.md
+CLAUDE.md
 
 # macOS
 .DS_Store
