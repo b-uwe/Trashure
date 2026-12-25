@@ -1,0 +1,177 @@
+package io.github.buwe.trashure.ui.photos
+
+import android.Manifest
+import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.AskedStore
+import io.github.buwe.trashure.photos.PhotoAccessState
+import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.ThumbnailLoader
+import io.github.buwe.trashure.photos.photoPermissions
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+
+/**
+ * Promises: the system dialog opens only on a button tap, exactly once per tap, never by itself;
+ * "Reset" wipes the app data and never opens the dialog.
+ */
+@RunWith(AndroidJUnit4::class)
+class PhotoAccessRouteTest {
+    @get:Rule
+    val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private val registry = FakeRegistry()
+    private val store = MemoryAskedStore()
+    private val photos = List(PHOTOS) { Uri.parse("content://media/external/images/media/$it") }
+    private val viewModel = PhotoAccessViewModel({ photos }, store, Dispatchers.Unconfined)
+    private var resets = 0
+
+    private fun show(
+        granted: Boolean = false,
+        rationale: Boolean = false,
+    ) {
+        viewModel.refresh(granted, rationale)
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
+                PhotoAccessRoute(viewModel, appDataReset = { resets++ }, thumbnailLoader = NoThumbnails)
+            }
+        }
+        rule.waitForIdle()
+    }
+
+    private fun text(id: Int) = rule.activity.getString(id)
+
+    // Until the first check is done nothing is shown, so a start with access never flashes a button.
+    @Test
+    fun checkingShowsNoButton() {
+        rule.setContent {
+            PhotoAccessScreen(
+                state = PhotoAccessState.Checking,
+                onRequest = {},
+                onReset = {},
+                thumbnailLoader = NoThumbnails,
+            )
+        }
+
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
+    @Test
+    fun buttonOpensTheDialogOnceWithThePhotoPermissions() {
+        show()
+        rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
+        rule.waitForIdle()
+
+        assertEquals(listOf(photoPermissions().toList()), registry.launches)
+    }
+
+    @Test
+    fun refusalShowsRefusedWithoutAskingAgain() {
+        show()
+        rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
+        registry.answer()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.access_refused_text)).assertExists()
+        assertEquals(1, registry.launches.size)
+    }
+
+    @Test
+    fun refusedAsksAgainOnlyOnTap() {
+        store.asked = true
+        show(rationale = true)
+        assertEquals(0, registry.launches.size)
+
+        rule.onNodeWithText(text(R.string.access_refused_button)).performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, registry.launches.size)
+    }
+
+    @Test
+    fun grantInTheDialogShowsThePhotos() {
+        show()
+        rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
+        shadowOf(ApplicationProvider.getApplicationContext<Application>())
+            .grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
+        registry.answer()
+        rule.waitForIdle()
+
+        rule.onAllNodesWithTag(PHOTO_TILE_TAG, useUnmergedTree = true).assertCountEquals(PHOTOS)
+    }
+
+    @Test
+    fun resetWipesAppDataAndNeverOpensTheDialog() {
+        store.asked = true
+        store.sawRationale = true
+        show()
+
+        rule.onNodeWithText(text(R.string.access_denied_button)).performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, resets)
+        assertEquals(0, registry.launches.size)
+    }
+
+    private companion object {
+        const val PHOTOS = 4
+    }
+}
+
+/** Records launches instead of showing the system dialog; [answer] delivers the result. */
+private class FakeRegistry :
+    ActivityResultRegistry(),
+    ActivityResultRegistryOwner {
+    val launches = mutableListOf<List<Any?>>()
+    private var lastRequestCode = 0
+
+    override val activityResultRegistry: ActivityResultRegistry get() = this
+
+    override fun <I, O> onLaunch(
+        requestCode: Int,
+        contract: ActivityResultContract<I, O>,
+        input: I,
+        options: ActivityOptionsCompat?,
+    ) {
+        lastRequestCode = requestCode
+        launches.add((input as Array<*>).toList())
+    }
+
+    // The route reads the real permission state, so the map content does not matter.
+    fun answer() {
+        dispatchResult(lastRequestCode, emptyMap<String, Boolean>())
+    }
+}
+
+private class MemoryAskedStore : AskedStore {
+    override var asked = false
+    override var sawRationale = false
+}
+
+private object NoThumbnails : ThumbnailLoader {
+    override suspend fun load(
+        uri: Uri,
+        sizePx: Int,
+    ): Bitmap? = null
+}

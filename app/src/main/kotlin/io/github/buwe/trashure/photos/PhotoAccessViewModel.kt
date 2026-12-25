@@ -1,0 +1,72 @@
+package io.github.buwe.trashure.photos
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+/**
+ * Derives the access state from what Android reports plus [AskedStore]. Nothing else is kept,
+ * so after process death the next [refresh] restores exactly the same state.
+ */
+class PhotoAccessViewModel(
+    private val photoLibrary: PhotoLibrary,
+    private val askedStore: AskedStore,
+    private val ioDispatcher: CoroutineDispatcher,
+) : ViewModel() {
+    private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
+    val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
+
+    private var loadJob: Job? = null
+
+    fun onRequestStarted() {
+        askedStore.asked = true
+    }
+
+    fun onPermissionResult(
+        granted: Boolean,
+        rationale: Boolean,
+    ) = refresh(granted, rationale)
+
+    /** Call whenever the app comes to the foreground: the user may have changed access meanwhile. */
+    fun refresh(
+        granted: Boolean,
+        rationale: Boolean,
+    ) {
+        loadJob?.cancel()
+        if (granted) {
+            // A grant resets the system's denial count; a later revoke (e.g. auto-revoke)
+            // starts again at "never refused", so the old rationale must not count towards "Denied".
+            askedStore.sawRationale = false
+            loadJob =
+                viewModelScope.launch {
+                    mutableState.value =
+                        try {
+                            PhotoAccessState.Granted(withContext(ioDispatcher) { photoLibrary.photos() })
+                        } catch (_: SecurityException) {
+                            // Revoked while loading: show the "no access" screen; the next refresh corrects it.
+                            notGranted(rationale = false)
+                        }
+                }
+            return
+        }
+        mutableState.value = notGranted(rationale)
+    }
+
+    private fun notGranted(rationale: Boolean): PhotoAccessState {
+        if (rationale) askedStore.sawRationale = true
+        // A dismissed dialog leaves rationale false as well, so only a rationale seen
+        // earlier proves that a missing one means "refused twice".
+        return when {
+            rationale -> PhotoAccessState.Refused
+            askedStore.sawRationale -> PhotoAccessState.Denied
+            askedStore.asked -> PhotoAccessState.Refused
+            else -> PhotoAccessState.NotAsked
+        }
+    }
+}
