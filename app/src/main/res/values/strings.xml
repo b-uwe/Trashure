@@ -2,13 +2,16 @@
 <resources>
     <string name="app_name" translatable="false">Trashure</string>
 
-    <string name="access_explain_text">Trashure braucht Zugriff auf deine Fotos.</string>
+    <string name="access_explain_title">Schluss mit der vollen Galerie</string>
+    <string name="access_explain_text">Wische jedes Foto nach links oder rechts: Trash oder Treasure.\n\nDafür braucht Trashure Zugriff auf deine Fotos.</string>
     <string name="access_explain_button">Zugriff erlauben</string>
-    <string name="access_refused_text">Ohne Zugriff kann Trashure nichts sortieren.</string>
+    <string name="access_refused_title">Ohne Fotos geht es nicht</string>
+    <string name="access_refused_text">Ohne Zugriff kann Trashure deine Galerie nicht sortieren.</string>
+    <string name="access_refused_hint">Du kannst auch nur ausgewählte Fotos freigeben. Mit Teilzugriff sieht Trashure nur diese Fotos, entrümpeln lässt sich die Galerie so nicht.</string>
     <string name="access_refused_button">Nochmal fragen</string>
     <string name="access_denied_title">Neustart nötig</string>
     <string name="access_denied_text">Zugriff auf Fotos wurde zweimal abgelehnt. Erst nach einem Neustart kann Trashure erneut fragen.</string>
-    <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann erneut.</string>
+    <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann einfach erneut.</string>
     <string name="access_denied_button">Zurücksetzen</string>
 
     <string name="grid_empty">Keine Fotos gefunden.</string>
