@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.detekt)
     alias(libs.plugins.kover)
     alias(libs.plugins.ktlint)
@@ -7,7 +8,13 @@ plugins {
 
 android {
     namespace = "io.github.buwe.trashure"
-    compileSdk = 37
+    // Compose 1.13 (BOM 2026.12) requires API 37.1 to compile against.
+    compileSdk {
+        version =
+            release(37) {
+                minorApiLevel = 1
+            }
+    }
 
     defaultConfig {
         applicationId = "io.github.buwe.trashure"
@@ -22,6 +29,14 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        compose = true
+    }
+
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     lint {
         lintConfig = file("lint.xml")
         warningsAsErrors = true
@@ -31,7 +46,19 @@ android {
 }
 
 dependencies {
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
+
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.test.ext.junit)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }
 
 // Guard tests scan every shipped source set, so they must rerun whenever those change,
@@ -65,11 +92,29 @@ kover {
                     minValue.set(100)
                     coverageUnits.set(kotlinx.kover.gradle.plugin.dsl.CoverageUnit.LINE)
                 }
-                bound {
-                    minValue.set(100)
-                    coverageUnits.set(kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH)
+            }
+        }
+        // Team decision: BRANCH 100 % applies to all code except @Composable functions,
+        // whose missing branches come from the Compose compiler, not from our logic.
+        variant("debug") {
+            filters {
+                excludes {
+                    annotatedBy("androidx.compose.runtime.Composable")
+                }
+            }
+            verify {
+                rule {
+                    bound {
+                        minValue.set(100)
+                        coverageUnits.set(kotlinx.kover.gradle.plugin.dsl.CoverageUnit.BRANCH)
+                    }
                 }
             }
         }
     }
+}
+
+// koverVerify is the command in the chain and in CI, so it must also run the BRANCH rule.
+tasks.named("koverVerify") {
+    dependsOn("koverVerifyDebug")
 }

@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens from target screen 1 "Start". Single source for Compose and XML themes. -->
 <resources>
-    <color name="ic_launcher_background">#141218</color>
+    <color name="trashure_background">#141218</color>
+    <color name="trashure_on_background">#E6E0E9</color>
+
+    <color name="ic_launcher_background">@color/trashure_background</color>
 </resources>
