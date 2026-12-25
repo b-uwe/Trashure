@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Design tokens from target screen 1 "Start". Single source for Compose and XML themes. -->
+<resources>
+    <color name="trashure_background">#141218</color>
+    <color name="trashure_on_background">#E6E0E9</color>
+
+    <!-- Launcher icon, variant 3d from the icon page. -->
+    <color name="ic_launcher_background">#2B2930</color>
+    <color name="ic_launcher_photo_sky">#4F378B</color>
+    <color name="ic_launcher_photo_sun">#FFB59A</color>
+    <color name="ic_launcher_photo_mountains">#B69DF8</color>
+    <color name="ic_launcher_trash">#FF8A65</color>
+    <color name="ic_launcher_trash_detail">#3A0B00</color>
+    <color name="ic_launcher_treasure">#D0BCFF</color>
+    <color name="ic_launcher_treasure_detail">#381E72</color>
+</resources>

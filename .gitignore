@@ -1,0 +1,26 @@
+# Gradle
+.gradle/
+build/
+.kotlin/
+
+# Local configuration (SDK path)
+local.properties
+
+# IDE
+.idea/
+*.iml
+
+# Build outputs
+*.apk
+*.aab
+
+# Signing
+*.jks
+*.keystore
+
+# Team-internal, never committed
+DECISIONS.md
+CLAUDE.md
+
+# macOS
+.DS_Store

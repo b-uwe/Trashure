@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Always dark: the window shows the background token before Compose draws, so nothing flashes white. -->
+    <style name="Theme.Trashure" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/trashure_background</item>
+        <item name="android:colorBackground">@color/trashure_background</item>
+    </style>
+</resources>
