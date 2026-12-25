@@ -11,7 +11,8 @@ import androidx.activity.viewModels
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.buwe.trashure.photos.ActivityManagerAppDataReset
-import io.github.buwe.trashure.photos.MediaStorePhotoCountSource
+import io.github.buwe.trashure.photos.ContentResolverThumbnailLoader
+import io.github.buwe.trashure.photos.MediaStorePhotoLibrary
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.SharedPreferencesAskedStore
 import io.github.buwe.trashure.photos.hasPhotoAccess
@@ -26,7 +27,7 @@ class MainActivity : ComponentActivity() {
         viewModelFactory {
             initializer {
                 PhotoAccessViewModel(
-                    photoCountSource = MediaStorePhotoCountSource(application.contentResolver),
+                    photoLibrary = MediaStorePhotoLibrary(application.contentResolver),
                     askedStore =
                         SharedPreferencesAskedStore(application.getSharedPreferences(PREFERENCES, MODE_PRIVATE)),
                     ioDispatcher = Dispatchers.IO,
@@ -43,9 +44,10 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val appDataReset = ActivityManagerAppDataReset(getSystemService(ActivityManager::class.java))
+        val thumbnailLoader = ContentResolverThumbnailLoader(application.contentResolver, Dispatchers.IO)
         setContent {
             TrashureTheme {
-                PhotoAccessRoute(photoAccessViewModel, appDataReset)
+                PhotoAccessRoute(photoAccessViewModel, appDataReset, thumbnailLoader)
             }
         }
     }

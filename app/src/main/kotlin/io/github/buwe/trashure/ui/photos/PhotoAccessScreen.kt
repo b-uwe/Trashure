@@ -1,16 +1,24 @@
 package io.github.buwe.trashure.ui.photos
 
+import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -20,27 +28,27 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.tooling.preview.Preview
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AppDataReset
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.hasPhotoAccess
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.showsPhotoRationale
 import io.github.buwe.trashure.ui.CoverageExcludedDispatch
-import io.github.buwe.trashure.ui.theme.TrashureTheme
 
 /** Connects the screen to the system dialog; the dialog only ever opens on a button tap. */
 @Composable
 fun PhotoAccessRoute(
     viewModel: PhotoAccessViewModel,
     appDataReset: AppDataReset,
+    thumbnailLoader: ThumbnailLoader,
 ) {
     val activity = checkNotNull(LocalActivity.current)
     val launcher =
@@ -55,6 +63,7 @@ fun PhotoAccessRoute(
             launcher.launch(photoPermissions())
         },
         onReset = appDataReset::reset,
+        thumbnailLoader = thumbnailLoader,
     )
 }
 
@@ -63,10 +72,11 @@ fun PhotoAccessScreen(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
+    thumbnailLoader: ThumbnailLoader,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset)
+        AccessContent(state, onRequest, onReset, thumbnailLoader)
     }
 }
 
@@ -77,6 +87,7 @@ private fun AccessContent(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
+    thumbnailLoader: ThumbnailLoader,
 ) {
     when (state) {
         PhotoAccessState.Checking -> {
@@ -85,6 +96,7 @@ private fun AccessContent(
 
         PhotoAccessState.NotAsked -> {
             AccessMessage(
+                header = { AccessIcon() },
                 text = stringResource(R.string.access_explain_text),
                 buttonLabel = stringResource(R.string.access_explain_button),
                 onClick = onRequest,
@@ -101,7 +113,7 @@ private fun AccessContent(
 
         PhotoAccessState.Denied -> {
             AccessMessage(
-                title = stringResource(R.string.access_denied_title),
+                header = { AccessTitle(stringResource(R.string.access_denied_title)) },
                 text = stringResource(R.string.access_denied_text),
                 hint = stringResource(R.string.access_denied_hint),
                 buttonLabel = stringResource(R.string.access_denied_button),
@@ -110,36 +122,60 @@ private fun AccessContent(
         }
 
         is PhotoAccessState.Granted -> {
-            PhotoCount(state.count)
+            AllPhotos(state.photos, thumbnailLoader)
         }
     }
 }
 
 @Composable
-private fun PhotoCount(count: Int) {
-    // Surface passes its min constraints on; the Column keeps the texts at their own size,
-    // so the TalkBack focus frame hugs them. Spacing sits on the Column for that reason.
+private fun AllPhotos(
+    photos: List<Uri>,
+    thumbnailLoader: ThumbnailLoader,
+) {
     Column(
         modifier =
             Modifier
-                .safeDrawingPadding()
-                .padding(
-                    top = dimensionResource(R.dimen.screen_padding_top),
-                    start = dimensionResource(R.dimen.screen_padding_horizontal),
-                    end = dimensionResource(R.dimen.screen_padding_horizontal),
+                .fillMaxSize()
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
-        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
         Text(
             text = stringResource(R.string.app_name),
             style = MaterialTheme.typography.headlineMedium,
-            modifier = Modifier.semantics { heading() },
+            modifier =
+                Modifier
+                    .padding(
+                        top = dimensionResource(R.dimen.screen_padding_top),
+                        start = dimensionResource(R.dimen.screen_padding_horizontal),
+                        end = dimensionResource(R.dimen.screen_padding_horizontal),
+                        bottom = dimensionResource(R.dimen.content_spacing),
+                    ).semantics { heading() },
         )
-        Text(
-            text = pluralStringResource(R.plurals.photo_count, count, count),
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        // The grid scrolls behind the navigation bar and pads its own end, so the last row stays reachable.
+        PhotoGrid(photos = photos, loader = thumbnailLoader, modifier = Modifier.weight(1f))
     }
+}
+
+@Composable
+private fun AccessIcon() {
+    // Decorative: the text below says the same.
+    Icon(
+        painter = painterResource(R.drawable.ic_photo_library),
+        contentDescription = null,
+        tint = MaterialTheme.colorScheme.primary,
+        modifier = Modifier.size(dimensionResource(R.dimen.access_icon_size)),
+    )
+}
+
+@Composable
+private fun AccessTitle(text: String) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.headlineMedium,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.semantics { heading() },
+    )
 }
 
 /** Shared layout of the screens without access: message in the middle, one action at the bottom. */
@@ -148,7 +184,7 @@ private fun AccessMessage(
     text: String,
     buttonLabel: String,
     onClick: () -> Unit,
-    title: String? = null,
+    header: @Composable () -> Unit = {},
     hint: String? = null,
 ) {
     Column(
@@ -164,14 +200,7 @@ private fun AccessMessage(
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
         Spacer(Modifier.weight(1f))
-        title?.let {
-            Text(
-                text = it,
-                style = MaterialTheme.typography.headlineMedium,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
+        header()
         Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
         hint?.let {
             Text(
@@ -185,13 +214,5 @@ private fun AccessMessage(
         Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
             Text(buttonLabel)
         }
-    }
-}
-
-@Preview
-@Composable
-private fun DeniedPreview() {
-    TrashureTheme {
-        PhotoAccessScreen(state = PhotoAccessState.Denied, onRequest = {}, onReset = {})
     }
 }

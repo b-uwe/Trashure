@@ -15,14 +15,14 @@ import kotlinx.coroutines.withContext
  * so after process death the next [refresh] restores exactly the same state.
  */
 class PhotoAccessViewModel(
-    private val photoCountSource: PhotoCountSource,
+    private val photoLibrary: PhotoLibrary,
     private val askedStore: AskedStore,
     private val ioDispatcher: CoroutineDispatcher,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
     val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
 
-    private var countJob: Job? = null
+    private var loadJob: Job? = null
 
     fun onRequestStarted() {
         askedStore.asked = true
@@ -38,15 +38,15 @@ class PhotoAccessViewModel(
         granted: Boolean,
         rationale: Boolean,
     ) {
-        countJob?.cancel()
+        loadJob?.cancel()
         if (granted) {
             // A grant resets the system's denial count; a later revoke (e.g. auto-revoke)
             // starts again at "never refused", so the old rationale must not count towards "Denied".
             askedStore.sawRationale = false
-            countJob =
+            loadJob =
                 viewModelScope.launch {
-                    val count = withContext(ioDispatcher) { photoCountSource.count() }
-                    mutableState.value = PhotoAccessState.Granted(count)
+                    val photos = withContext(ioDispatcher) { photoLibrary.photos() }
+                    mutableState.value = PhotoAccessState.Granted(photos)
                 }
             return
         }

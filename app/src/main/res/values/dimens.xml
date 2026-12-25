@@ -3,4 +3,9 @@
     <dimen name="screen_padding_top">32dp</dimen>
     <dimen name="screen_padding_horizontal">20dp</dimen>
     <dimen name="content_spacing">16dp</dimen>
+    <dimen name="access_icon_size">48dp</dimen>
+    <dimen name="grid_spacing">2dp</dimen>
+    <dimen name="broken_image_icon_size">24dp</dimen>
+    <!-- Requested thumbnail edge; the system scales it into the tile. -->
+    <dimen name="thumbnail_request_size">128dp</dimen>
 </resources>

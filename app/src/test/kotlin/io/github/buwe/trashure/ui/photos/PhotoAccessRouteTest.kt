@@ -2,6 +2,8 @@ package io.github.buwe.trashure.ui.photos
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Bitmap
+import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
@@ -11,6 +13,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.core.app.ActivityOptionsCompat
@@ -20,6 +23,7 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -39,7 +43,8 @@ class PhotoAccessRouteTest {
 
     private val registry = FakeRegistry()
     private val store = MemoryAskedStore()
-    private val viewModel = PhotoAccessViewModel({ PHOTOS }, store, Dispatchers.Unconfined)
+    private val photos = List(PHOTOS) { Uri.parse("content://media/external/images/media/$it") }
+    private val viewModel = PhotoAccessViewModel({ photos }, store, Dispatchers.Unconfined)
     private var resets = 0
 
     private fun show(
@@ -49,7 +54,7 @@ class PhotoAccessRouteTest {
         viewModel.refresh(granted, rationale)
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
-                PhotoAccessRoute(viewModel) { resets++ }
+                PhotoAccessRoute(viewModel, appDataReset = { resets++ }, thumbnailLoader = NoThumbnails)
             }
         }
         rule.waitForIdle()
@@ -61,7 +66,12 @@ class PhotoAccessRouteTest {
     @Test
     fun checkingShowsNoButton() {
         rule.setContent {
-            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {})
+            PhotoAccessScreen(
+                state = PhotoAccessState.Checking,
+                onRequest = {},
+                onReset = {},
+                thumbnailLoader = NoThumbnails,
+            )
         }
 
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -100,7 +110,7 @@ class PhotoAccessRouteTest {
     }
 
     @Test
-    fun grantInTheDialogShowsTheCount() {
+    fun grantInTheDialogShowsThePhotos() {
         show()
         rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
         shadowOf(ApplicationProvider.getApplicationContext<Application>())
@@ -108,8 +118,7 @@ class PhotoAccessRouteTest {
         registry.answer()
         rule.waitForIdle()
 
-        val count = rule.activity.resources.getQuantityString(R.plurals.photo_count, PHOTOS, PHOTOS)
-        rule.onNodeWithText(count).assertExists()
+        rule.onAllNodesWithTag(PHOTO_TILE_TAG, useUnmergedTree = true).assertCountEquals(PHOTOS)
     }
 
     @Test
@@ -158,4 +167,11 @@ private class FakeRegistry :
 private class MemoryAskedStore : AskedStore {
     override var asked = false
     override var sawRationale = false
+}
+
+private object NoThumbnails : ThumbnailLoader {
+    override suspend fun load(
+        uri: Uri,
+        sizePx: Int,
+    ): Bitmap? = null
 }

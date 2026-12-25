@@ -1,5 +1,7 @@
 package io.github.buwe.trashure.photos
 
+import android.net.Uri
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -12,15 +14,19 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 
 /**
  * Promises: a refusal is remembered (also across process death); only a second real refusal
- * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current count.
+ * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current photos.
+ *
+ * Robolectric only provides android.net.Uri here.
  */
+@RunWith(AndroidJUnit4::class)
 @OptIn(ExperimentalCoroutinesApi::class)
 class PhotoAccessViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val photos = FakePhotoCountSource(count = 3)
+    private val photos = FakePhotoLibrary(photos(3))
     private val store = FakeAskedStore()
 
     @Before
@@ -43,9 +49,9 @@ class PhotoAccessViewModelTest {
         onPermissionResult(granted = granted, rationale = rationale)
     }
 
-    // A start with access must not flash the first-ask screen while counting.
+    // A start with access must not flash the first-ask screen while loading.
     @Test
-    fun startWithAccessShowsNoAccessScreenWhileCounting() =
+    fun startWithAccessShowsNoAccessScreenWhileLoading() =
         runTest(dispatcher) {
             val vm = viewModel()
             vm.refresh(granted = true, rationale = false)
@@ -140,40 +146,40 @@ class PhotoAccessViewModelTest {
         }
 
     @Test
-    fun grantShowsPhotoCount() =
+    fun grantShowsThePhotos() =
         runTest(dispatcher) {
             val vm = viewModel()
             vm.ask(granted = true, rationale = false)
             advanceUntilIdle()
 
-            assertEquals(PhotoAccessState.Granted(count = 3), vm.state.value)
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
         }
 
     @Test
-    fun grantWithoutPhotosShowsZero() =
+    fun grantWithoutPhotosShowsNone() =
         runTest(dispatcher) {
-            photos.count = 0
+            photos.photos = emptyList()
             val vm = viewModel()
             vm.ask(granted = true, rationale = false)
             advanceUntilIdle()
 
-            assertEquals(PhotoAccessState.Granted(count = 0), vm.state.value)
+            assertEquals(PhotoAccessState.Granted(emptyList()), vm.state.value)
         }
 
     // Grant given later in the system settings, back in the app via onResume.
     @Test
-    fun refreshAfterDenialPicksUpGrantAndCurrentCount() =
+    fun refreshAfterDenialPicksUpGrantAndCurrentPhotos() =
         runTest(dispatcher) {
             val vm = viewModel()
             vm.ask(granted = false, rationale = true)
             vm.ask(granted = false, rationale = false)
             advanceUntilIdle()
 
-            photos.count = 7
+            photos.photos = photos(7)
             vm.refresh(granted = true, rationale = false)
             advanceUntilIdle()
 
-            assertEquals(PhotoAccessState.Granted(count = 7), vm.state.value)
+            assertEquals(PhotoAccessState.Granted(photos(7)), vm.state.value)
         }
 
     // Access revoked in the system settings while the app was in the background.
@@ -206,10 +212,12 @@ class PhotoAccessViewModelTest {
         }
 }
 
-private class FakePhotoCountSource(
-    var count: Int,
-) : PhotoCountSource {
-    override fun count(): Int = count
+private fun photos(count: Int) = List(count) { Uri.parse("content://media/external/images/media/$it") }
+
+private class FakePhotoLibrary(
+    var photos: List<Uri>,
+) : PhotoLibrary {
+    override fun photos(): List<Uri> = photos
 }
 
 private class FakeAskedStore : AskedStore {

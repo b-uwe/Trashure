@@ -11,8 +11,5 @@
     <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann erneut.</string>
     <string name="access_denied_button">Zurücksetzen</string>
 
-    <plurals name="photo_count">
-        <item quantity="one">%d Foto</item>
-        <item quantity="other">%d Fotos</item>
-    </plurals>
+    <string name="grid_empty">Keine Fotos gefunden.</string>
 </resources>

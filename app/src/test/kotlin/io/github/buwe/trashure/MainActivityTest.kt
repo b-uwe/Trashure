@@ -17,7 +17,7 @@ import org.robolectric.Shadows.shadowOf
 
 /**
  * Promises at app level: a fresh start explains and never opens the system dialog by itself,
- * not even after a rotation; with access the app shows its title and the photo count.
+ * not even after a rotation; with access the app shows its title and its photos (none here: the empty state).
  */
 @RunWith(AndroidJUnit4::class)
 class MainActivityTest {
@@ -34,7 +34,7 @@ class MainActivityTest {
     }
 
     @Test
-    fun startWithAccessShowsTitleAndCount() {
+    fun startWithAccessShowsTitleAndPhotos() {
         shadowOf(ApplicationProvider.getApplicationContext<Application>())
             .grantPermissions(Manifest.permission.READ_MEDIA_IMAGES)
         // Access granted while the app was in the background: picked up in onResume.
@@ -42,15 +42,15 @@ class MainActivityTest {
         rule.waitForIdle()
 
         val title = rule.activity.getString(R.string.app_name)
-        val noPhotos = rule.activity.resources.getQuantityString(R.plurals.photo_count, 0, 0)
-        // Counting runs on Dispatchers.IO, outside the test clock.
-        rule.waitUntil(COUNT_TIMEOUT_MS) {
+        val noPhotos = rule.activity.getString(R.string.grid_empty)
+        // Loading runs on Dispatchers.IO, outside the test clock.
+        rule.waitUntil(LOAD_TIMEOUT_MS) {
             rule.onAllNodesWithText(noPhotos).fetchSemanticsNodes().isNotEmpty()
         }
         rule.onNode(hasText(title) and isHeading()).assertExists()
     }
 
     private companion object {
-        const val COUNT_TIMEOUT_MS = 5_000L
+        const val LOAD_TIMEOUT_MS = 5_000L
     }
 }
