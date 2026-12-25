@@ -30,6 +30,18 @@ android {
     }
 }
 
+dependencies {
+    testImplementation(libs.junit)
+}
+
+// Guard tests scan every shipped source set, so they must rerun whenever those change,
+// even if the compiled classes stay the same (e.g. manifest or resource edits).
+tasks.withType<Test>().configureEach {
+    inputs
+        .files(fileTree("src") { exclude("test/**", "androidTest/**") })
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 ktlint {
     version.set(libs.versions.ktlint)
 }
