@@ -2,7 +2,6 @@ package io.github.buwe.trashure.ui.photos
 
 import android.Manifest
 import android.app.Application
-import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -19,7 +18,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -30,7 +28,6 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
-import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -63,7 +60,7 @@ class PhotoAccessRouteTest {
         viewModel.refresh(granted, rationale)
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
-                PhotoAccessRoute(viewModel, appDataReset = { resets++ }, thumbnailLoader = NoThumbnails)
+                PhotoAccessRoute(viewModel, appDataReset = { resets++ })
             }
         }
         rule.waitForIdle()
@@ -75,12 +72,7 @@ class PhotoAccessRouteTest {
     @Test
     fun checkingShowsNoButton() {
         rule.setContent {
-            PhotoAccessScreen(
-                state = PhotoAccessState.Checking,
-                onRequest = {},
-                onReset = {},
-                thumbnailLoader = NoThumbnails,
-            )
+            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {})
         }
 
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -118,8 +110,9 @@ class PhotoAccessRouteTest {
         assertEquals(1, registry.launches.size)
     }
 
+    // After a grant no access screen may remain: none of the 0a/0b/0c titles or buttons.
     @Test
-    fun grantInTheDialogShowsThePhotos() {
+    fun grantInTheDialogLeavesTheAccessScreen() {
         show()
         rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
         shadowOf(ApplicationProvider.getApplicationContext<Application>())
@@ -127,7 +120,7 @@ class PhotoAccessRouteTest {
         registry.answer()
         rule.waitForIdle()
 
-        rule.onAllNodesWithTag(PHOTO_TILE_TAG, useUnmergedTree = true).assertCountEquals(PHOTOS)
+        ACCESS_SCREEN_TEXTS.forEach { rule.onNodeWithText(text(it)).assertDoesNotExist() }
     }
 
     @Test
@@ -148,7 +141,7 @@ class PhotoAccessRouteTest {
     fun everyScreenWithoutAccessHasItsOwnHeading() {
         var state: PhotoAccessState by mutableStateOf(PhotoAccessState.NotAsked)
         rule.setContent {
-            PhotoAccessScreen(state = state, onRequest = {}, onReset = {}, thumbnailLoader = NoThumbnails)
+            PhotoAccessScreen(state = state, onRequest = {}, onReset = {})
         }
         val titles =
             mapOf(
@@ -185,6 +178,15 @@ class PhotoAccessRouteTest {
     private companion object {
         const val PHOTOS = 4
         const val LARGE_FONT = 2f
+        val ACCESS_SCREEN_TEXTS =
+            listOf(
+                R.string.access_explain_title,
+                R.string.access_explain_button,
+                R.string.access_refused_title,
+                R.string.access_refused_button,
+                R.string.access_denied_title,
+                R.string.access_denied_button,
+            )
     }
 }
 
@@ -216,11 +218,4 @@ private class FakeRegistry :
 private class MemoryAskedStore : AskedStore {
     override var asked = false
     override var sawRationale = false
-}
-
-private object NoThumbnails : ThumbnailLoader {
-    override suspend fun load(
-        uri: Uri,
-        sizePx: Int,
-    ): Bitmap? = null
 }

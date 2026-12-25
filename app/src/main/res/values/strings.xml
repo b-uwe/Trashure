@@ -14,5 +14,4 @@
     <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann einfach erneut.</string>
     <string name="access_denied_button">Zurücksetzen</string>
 
-    <string name="grid_empty">Keine Fotos gefunden.</string>
 </resources>

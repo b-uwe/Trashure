@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="screen_padding_top">32dp</dimen>
     <dimen name="screen_padding_horizontal">20dp</dimen>
     <dimen name="content_spacing">16dp</dimen>
     <dimen name="app_logo_size">80dp</dimen>
@@ -15,8 +14,4 @@
     <dimen name="header_spacing">12dp</dimen>
     <dimen name="card_button_gap">16dp</dimen>
     <dimen name="min_touch_target">48dp</dimen>
-    <dimen name="grid_spacing">2dp</dimen>
-    <dimen name="broken_image_icon_size">24dp</dimen>
-    <!-- Requested thumbnail edge; the system scales it into the tile. -->
-    <dimen name="thumbnail_request_size">128dp</dimen>
 </resources>

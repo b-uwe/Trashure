@@ -1,6 +1,5 @@
 package io.github.buwe.trashure.ui.photos
 
-import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -47,7 +46,6 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AppDataReset
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
-import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.hasPhotoAccess
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.showsPhotoRationale
@@ -58,7 +56,6 @@ import io.github.buwe.trashure.ui.CoverageExcludedDispatch
 fun PhotoAccessRoute(
     viewModel: PhotoAccessViewModel,
     appDataReset: AppDataReset,
-    thumbnailLoader: ThumbnailLoader,
 ) {
     val activity = checkNotNull(LocalActivity.current)
     val launcher =
@@ -73,7 +70,6 @@ fun PhotoAccessRoute(
             launcher.launch(photoPermissions())
         },
         onReset = appDataReset::reset,
-        thumbnailLoader = thumbnailLoader,
     )
 }
 
@@ -82,11 +78,10 @@ fun PhotoAccessScreen(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
-    thumbnailLoader: ThumbnailLoader,
     modifier: Modifier = Modifier,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset, thumbnailLoader)
+        AccessContent(state, onRequest, onReset)
     }
 }
 
@@ -97,7 +92,6 @@ private fun AccessContent(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
-    thumbnailLoader: ThumbnailLoader,
 ) {
     when (state) {
         PhotoAccessState.Checking -> {
@@ -134,38 +128,8 @@ private fun AccessContent(
         }
 
         is PhotoAccessState.Granted -> {
-            AllPhotos(state.photos, thumbnailLoader)
+            // Nothing to show yet: the first round takes this place in the next step.
         }
-    }
-}
-
-@Composable
-private fun AllPhotos(
-    photos: List<Uri>,
-    thumbnailLoader: ThumbnailLoader,
-) {
-    Column(
-        modifier =
-            Modifier
-                .fillMaxSize()
-                .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
-                ),
-    ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
-            modifier =
-                Modifier
-                    .padding(
-                        top = dimensionResource(R.dimen.screen_padding_top),
-                        start = dimensionResource(R.dimen.screen_padding_horizontal),
-                        end = dimensionResource(R.dimen.screen_padding_horizontal),
-                        bottom = dimensionResource(R.dimen.content_spacing),
-                    ).semantics { heading() },
-        )
-        // The grid scrolls behind the navigation bar and pads its own end, so the last row stays reachable.
-        PhotoGrid(photos = photos, loader = thumbnailLoader, modifier = Modifier.weight(1f))
     }
 }
 
