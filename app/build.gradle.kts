@@ -89,12 +89,16 @@ detekt {
     buildUponDefaultConfig = true
 }
 
+// Shared by the total report and the debug variant: variant filters replace the global ones.
+val koverExcludedClasses = arrayOf("*.BuildConfig", "*.R", "*.R$*", "*.ComposableSingletons*")
+val koverExcludedAnnotations = arrayOf("androidx.compose.ui.tooling.preview.Preview")
+
 kover {
     reports {
         filters {
             excludes {
-                classes("*.BuildConfig", "*.R", "*.R$*", "*.ComposableSingletons*")
-                annotatedBy("androidx.compose.ui.tooling.preview.Preview")
+                classes(*koverExcludedClasses)
+                annotatedBy(*koverExcludedAnnotations)
             }
         }
         verify {
@@ -110,7 +114,8 @@ kover {
         variant("debug") {
             filters {
                 excludes {
-                    annotatedBy("androidx.compose.runtime.Composable")
+                    classes(*koverExcludedClasses)
+                    annotatedBy(*koverExcludedAnnotations, "androidx.compose.runtime.Composable")
                 }
             }
             verify {
