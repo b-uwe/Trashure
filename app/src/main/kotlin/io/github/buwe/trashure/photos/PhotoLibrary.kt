@@ -3,6 +3,9 @@ package io.github.buwe.trashure.photos
 import android.content.ContentResolver
 import android.content.ContentUris
 import android.database.Cursor
+import android.database.CursorWindowAllocationException
+import android.database.SQLException
+import android.database.StaleDataException
 import android.net.Uri
 import android.provider.MediaStore.Images.Media
 
@@ -10,9 +13,17 @@ private val PROJECTION = arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED)
 private const val MILLIS_PER_SECOND = 1_000L
 
 fun interface PhotoLibrary {
-    /** Newest capture first. Blocking: call off the main thread. */
+    /**
+     * Newest capture first. Blocking: call off the main thread. Throws [SecurityException] without
+     * access and [PhotoLibraryUnavailableException] if the photos could not be read.
+     */
     fun photos(): List<Uri>
 }
+
+/** Access is granted, but the photos could not be read; trying again may help. */
+class PhotoLibraryUnavailableException(
+    cause: Throwable? = null,
+) : Exception(cause)
 
 /**
  * Lists the images MediaStore lets the app see. MediaStore's defaults already leave out videos,
@@ -22,19 +33,36 @@ fun interface PhotoLibrary {
 class MediaStorePhotoLibrary(
     private val resolver: ContentResolver,
 ) : PhotoLibrary {
-    override fun photos(): List<Uri> {
+    override fun photos(): List<Uri> =
+        try {
+            query()
+        } catch (e: SQLException) {
+            throw PhotoLibraryUnavailableException(e)
+        } catch (e: IllegalArgumentException) {
+            // Thrown for a column MediaStore does not know.
+            throw PhotoLibraryUnavailableException(e)
+        } catch (e: IllegalStateException) {
+            throw PhotoLibraryUnavailableException(e)
+        } catch (e: StaleDataException) {
+            // The cursor became invalid while it was read.
+            throw PhotoLibraryUnavailableException(e)
+        } catch (e: CursorWindowAllocationException) {
+            // Too little memory for the cursor window, e.g. with a large gallery.
+            throw PhotoLibraryUnavailableException(e)
+        }
+
+    private fun query(): List<Uri> {
         // Sorted here, not via sortOrder: MediaStore's strict SQL grammar may reject
         // a function such as COALESCE, and only a device would tell.
+        // No cursor means the provider failed, not that there are no photos.
         val cursor =
             resolver.query(Media.EXTERNAL_CONTENT_URI, PROJECTION, null, null, null)
-                ?: return emptyList()
-        return try {
-            cursor
+                ?: throw PhotoLibraryUnavailableException()
+        return cursor.use {
+            it
                 .readPhotos()
-                .sortedByDescending { it.sortKeyMillis }
-                .map { ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, it.id) }
-        } finally {
-            cursor.close()
+                .sortedByDescending { photo -> photo.sortKeyMillis }
+                .map { photo -> ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, photo.id) }
         }
     }
 

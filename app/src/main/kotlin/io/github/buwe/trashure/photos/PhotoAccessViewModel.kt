@@ -44,24 +44,38 @@ class PhotoAccessViewModel(
         granted: Boolean,
         rationale: Boolean,
     ) {
-        loadJob?.cancel()
         if (granted) {
             // A grant resets the system's denial count; a later revoke (e.g. auto-revoke)
             // starts again at "never refused", so the old rationale must not count towards "Denied".
             askedStore.sawRationale = false
-            loadJob =
-                viewModelScope.launch {
-                    mutableState.value =
-                        try {
-                            PhotoAccessState.Granted(withContext(ioDispatcher) { photoLibrary.photos() })
-                        } catch (_: SecurityException) {
-                            // Revoked while loading: show the "no access" screen; the next refresh corrects it.
-                            notGranted(rationale = false)
-                        }
-                }
+            load()
             return
         }
+        loadJob?.cancel()
         mutableState.value = notGranted(rationale)
+    }
+
+    /** Reads the photos again after [PhotoAccessState.LoadFailed]. */
+    fun retry() = load()
+
+    private fun load() {
+        loadJob?.cancel()
+        val shown = mutableState.value as? PhotoAccessState.Granted
+        // A list on screen stays while reading again, so no indicator flashes over the start screen or a round.
+        if (shown == null) mutableState.value = PhotoAccessState.Loading
+        loadJob =
+            viewModelScope.launch {
+                mutableState.value =
+                    try {
+                        PhotoAccessState.Granted(withContext(ioDispatcher) { photoLibrary.photos() })
+                    } catch (_: SecurityException) {
+                        // Revoked while loading: show the "no access" screen; the next refresh corrects it.
+                        notGranted(rationale = false)
+                    } catch (_: PhotoLibraryUnavailableException) {
+                        // Access is still there, so a list already on screen (and its round) stays.
+                        shown ?: PhotoAccessState.LoadFailed
+                    }
+            }
     }
 
     /** Starts the first round; without access or without photos there is nothing to sort. */

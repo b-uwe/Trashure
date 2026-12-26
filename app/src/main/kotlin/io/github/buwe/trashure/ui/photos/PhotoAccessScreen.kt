@@ -26,6 +26,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -40,6 +41,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -69,11 +71,15 @@ fun PhotoAccessRoute(
     val round by viewModel.round.collectAsState()
     PhotoAccessScreen(
         state = state,
-        onRequest = {
-            viewModel.onRequestStarted()
-            launcher.launch(photoPermissions())
-        },
-        onReset = appDataReset::reset,
+        actions =
+            AccessActions(
+                request = {
+                    viewModel.onRequestStarted()
+                    launcher.launch(photoPermissions())
+                },
+                reset = appDataReset::reset,
+                retry = viewModel::retry,
+            ),
         granted = { photos ->
             FirstRound(
                 photoCount = photos.size,
@@ -86,16 +92,22 @@ fun PhotoAccessRoute(
     )
 }
 
+/** What the buttons of the access screens do: ask for access, reset the app data, read the photos again. */
+class AccessActions(
+    val request: () -> Unit,
+    val reset: () -> Unit,
+    val retry: () -> Unit,
+)
+
 @Composable
 fun PhotoAccessScreen(
     state: PhotoAccessState,
-    onRequest: () -> Unit,
-    onReset: () -> Unit,
+    actions: AccessActions,
     modifier: Modifier = Modifier,
     granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset, granted)
+        AccessContent(state, actions, granted)
     }
 }
 
@@ -104,8 +116,7 @@ fun PhotoAccessScreen(
 @Composable
 private fun AccessContent(
     state: PhotoAccessState,
-    onRequest: () -> Unit,
-    onReset: () -> Unit,
+    actions: AccessActions,
     granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     when (state) {
@@ -117,7 +128,7 @@ private fun AccessContent(
             MessageScreen(
                 title = stringResource(R.string.access_explain_title),
                 text = stringResource(R.string.access_explain_text),
-                button = MessageButton(stringResource(R.string.access_explain_button), onRequest),
+                button = MessageButton(stringResource(R.string.access_explain_button), actions.request),
             )
         }
 
@@ -126,7 +137,7 @@ private fun AccessContent(
                 title = stringResource(R.string.access_refused_title),
                 text = stringResource(R.string.access_refused_text),
                 hint = stringResource(R.string.access_refused_hint),
-                button = MessageButton(stringResource(R.string.access_refused_button), onRequest),
+                button = MessageButton(stringResource(R.string.access_refused_button), actions.request),
             )
         }
 
@@ -135,13 +146,33 @@ private fun AccessContent(
                 title = stringResource(R.string.access_denied_title),
                 text = stringResource(R.string.access_denied_text),
                 hint = stringResource(R.string.access_denied_hint),
-                button = MessageButton(stringResource(R.string.access_denied_button), onReset),
+                button = MessageButton(stringResource(R.string.access_denied_button), actions.reset),
+            )
+        }
+
+        PhotoAccessState.Loading -> {
+            LoadingScreen()
+        }
+
+        PhotoAccessState.LoadFailed -> {
+            MessageScreen(
+                title = stringResource(R.string.load_failed_title),
+                text = stringResource(R.string.load_failed_text),
+                button = MessageButton(stringResource(R.string.load_failed_button), actions.retry),
             )
         }
 
         is PhotoAccessState.Granted -> {
             granted(state.photos)
         }
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    val description = stringResource(R.string.loading_description)
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = description })
     }
 }
 

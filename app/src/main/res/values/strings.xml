@@ -13,6 +13,10 @@
     <string name="access_denied_text">Zugriff auf Fotos wurde zweimal abgelehnt. Erst nach einem Neustart kann Trashure erneut fragen.</string>
     <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann einfach erneut.</string>
     <string name="access_denied_button">Zurücksetzen</string>
+    <string name="loading_description">Fotos werden geladen</string>
+    <string name="load_failed_title">Fotos konnten nicht geladen werden</string>
+    <string name="load_failed_text">Der Zugriff ist erlaubt, aber das Einlesen hat nicht geklappt. Deine Fotos sind unverändert.</string>
+    <string name="load_failed_button">Erneut versuchen</string>
 
     <string name="first_start_title">Fang klein an</string>
     <plurals name="first_start_text">

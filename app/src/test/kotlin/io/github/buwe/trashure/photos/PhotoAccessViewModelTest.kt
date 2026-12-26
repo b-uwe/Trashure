@@ -4,13 +4,17 @@ import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -19,7 +23,8 @@ import org.junit.runner.RunWith
 
 /**
  * Promises: a refusal is remembered (also across process death); only a second real refusal
- * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current photos.
+ * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current photos,
+ * an unreadable library the failure screen with a retry.
  *
  * Robolectric only provides android.net.Uri here.
  */
@@ -50,14 +55,98 @@ class PhotoAccessViewModelTest {
         onPermissionResult(granted = granted, rationale = rationale)
     }
 
-    // A start with access must not flash the first-ask screen while loading.
+    // A start with access shows the loading indicator, never the first-ask screen.
     @Test
-    fun startWithAccessShowsNoAccessScreenWhileLoading() =
+    fun startWithAccessShowsLoading() =
         runTest(dispatcher) {
             val vm = viewModel()
             vm.refresh(granted = true, rationale = false)
 
-            assertEquals(PhotoAccessState.Checking, vm.state.value)
+            assertEquals(PhotoAccessState.Loading, vm.state.value)
+        }
+
+    // An unreadable library is no empty gallery and no crash: the failure screen (1c) instead.
+    @Test
+    fun unavailableLibraryShowsLoadFailed() =
+        runTest(dispatcher) {
+            photos.unavailable = true
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.LoadFailed, vm.state.value)
+        }
+
+    // "Try again" shows the loading indicator and then the current photos.
+    @Test
+    fun retryAfterFailureShowsLoadingThenThePhotos() =
+        runTest(dispatcher) {
+            photos.unavailable = true
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            photos.unavailable = false
+            vm.retry()
+            assertEquals(PhotoAccessState.Loading, vm.state.value)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+        }
+
+    // Every return to the app reloads; the shown photos must not flicker to the loading indicator.
+    @Test
+    fun returningToTheAppKeepsThePhotosWhileReloading() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            vm.refresh(granted = true, rationale = false)
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+        }
+
+    // A failed reload on returning to the app must not take away what is shown: photos and round stay.
+    @Test
+    fun failedReloadKeepsThePhotosAndTheRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            val round = vm.round.value
+
+            photos.unavailable = true
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+            assertEquals(round, vm.round.value)
+        }
+
+    // A load overtaken by the next refresh is cancelled; that is no failure and must never show 1c.
+    @Test
+    fun overtakenLoadNeverShowsLoadFailed() =
+        runTest(dispatcher) {
+            val seen = mutableListOf<PhotoAccessState>()
+            lateinit var vm: PhotoAccessViewModel
+            var calls = 0
+            vm =
+                PhotoAccessViewModel(
+                    {
+                        // The second refresh arrives while the first load is still running.
+                        if (++calls == 1) vm.refresh(granted = true, rationale = false)
+                        photos(3)
+                    },
+                    store,
+                    dispatcher,
+                )
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.toList(seen) }
+
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(2, calls)
+            assertFalse(PhotoAccessState.LoadFailed in seen)
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
         }
 
     @Test
@@ -346,8 +435,14 @@ private class FakePhotoLibrary(
     var photos: List<Uri>,
 ) : PhotoLibrary {
     var revoked = false
+    var unavailable = false
 
-    override fun photos(): List<Uri> = if (revoked) throw SecurityException("revoked") else photos
+    override fun photos(): List<Uri> =
+        when {
+            revoked -> throw SecurityException("revoked")
+            unavailable -> throw PhotoLibraryUnavailableException()
+            else -> photos
+        }
 }
 
 private class FakeAskedStore : AskedStore {
