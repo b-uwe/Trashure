@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
         )
         super.onCreate(savedInstanceState)
         val appDataReset = ActivityManagerAppDataReset(getSystemService(ActivityManager::class.java))
-        val thumbnailLoader = ContentResolverThumbnailLoader(application.contentResolver, Dispatchers.IO)
+        val thumbnailLoader = ContentResolverThumbnailLoader(contentResolver, Dispatchers.IO)
         setContent {
             TrashureTheme {
                 PhotoAccessRoute(photoAccessViewModel, appDataReset, thumbnailLoader)

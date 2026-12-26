@@ -30,7 +30,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
@@ -41,7 +40,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Promises: a readable photo gets a preview; a photo that cannot be read yields no preview
- * instead of a crash, so its tile shows the broken state; a tile scrolled away stops its decoding.
+ * instead of a crash, so the round shows its empty frame; a photo no longer shown stops its decoding.
  *
  * Native graphics, because the legacy shadows cannot decode a real image file.
  */
@@ -108,19 +107,6 @@ class ContentResolverThumbnailLoaderTest {
         }
     }
 
-    // Android 9 and older only have the legacy thumbnail API; an unreadable photo still yields none.
-    @Config(sdk = [28])
-    @Test
-    fun legacyUnreadablePhotoGetsNoPreview() {
-        assertNull(load(Answer.Missing))
-    }
-
-    @Config(sdk = [28])
-    @Test
-    fun legacyRefusedPhotoGetsNoPreview() {
-        assertNull(load(Answer.Denied))
-    }
-
     private companion object {
         const val SIZE_PX = 64
         const val TIMEOUT_S = 5L
@@ -154,38 +140,36 @@ private class FakeThumbnails(
         mimeTypeFilter: String,
         opts: Bundle?,
         signal: CancellationSignal?,
-    ): AssetFileDescriptor =
+    ): AssetFileDescriptor? {
+        if (answer is Answer.Blocking) {
+            signal?.setOnCancelListener { answer.stopped.countDown() }
+            answer.started.countDown()
+            answer.stopped.await(BLOCK_S, TimeUnit.SECONDS)
+            // Hands over the file anyway: the decoder's own last check must catch the cancel.
+        }
+        return openFile(uri, "r")?.let { AssetFileDescriptor(it, 0, AssetFileDescriptor.UNKNOWN_LENGTH) }
+    }
+
+    override fun openFile(
+        uri: Uri,
+        mode: String,
+    ): ParcelFileDescriptor? =
         when (answer) {
-            Answer.Png -> {
-                png()
-            }
-
-            Answer.Missing -> {
-                throw FileNotFoundException(uri.toString())
-            }
-
-            Answer.Denied -> {
-                throw SecurityException(uri.toString())
-            }
-
-            is Answer.Blocking -> {
-                signal?.setOnCancelListener { answer.stopped.countDown() }
-                answer.started.countDown()
-                answer.stopped.await(BLOCK_S, TimeUnit.SECONDS)
-                // Hands over the file anyway: the decoder's own last check must catch the cancel.
-                png()
-            }
+            Answer.Missing -> throw FileNotFoundException(uri.toString())
+            Answer.Denied -> throw SecurityException(uri.toString())
+            Answer.Png, is Answer.Blocking -> open(png())
         }
 
-    private fun png(): AssetFileDescriptor {
+    private fun open(file: File) = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+
+    private fun png(): File {
         val file = File(dir, "photo.png")
         file.outputStream().use {
             Bitmap
                 .createBitmap(PHOTO_PX, PHOTO_PX, Bitmap.Config.ARGB_8888)
                 .compress(Bitmap.CompressFormat.PNG, 100, it)
         }
-        val fd = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
-        return AssetFileDescriptor(fd, 0, AssetFileDescriptor.UNKNOWN_LENGTH)
+        return file
     }
 
     override fun query(
@@ -194,7 +178,7 @@ private class FakeThumbnails(
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor? = if (answer == Answer.Denied) throw SecurityException(uri.toString()) else null
+    ): Cursor? = null
 
     override fun getType(uri: Uri): String? = null
 

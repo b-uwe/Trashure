@@ -12,10 +12,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.annotation.Config
 
 /**
- * Promises: on every Android version the app asks only for permissions it declares (an
+ * Promises: the app asks only for permissions it declares (an
  * undeclared one never shows a dialog and looks like a refusal), and partial access counts as access.
  */
 @RunWith(AndroidJUnit4::class)
@@ -34,15 +33,7 @@ class PhotoPermissionsTest {
     }
 
     @Test
-    fun android14AsksOnlyDeclaredPermissions() = assertRequestsOnlyDeclared()
-
-    @Test
-    @Config(sdk = [ANDROID_13])
-    fun android13AsksOnlyDeclaredPermissions() = assertRequestsOnlyDeclared()
-
-    @Test
-    @Config(sdk = [ANDROID_12L])
-    fun android12AsksOnlyDeclaredPermissions() = assertRequestsOnlyDeclared()
+    fun asksOnlyDeclaredPermissions() = assertRequestsOnlyDeclared()
 
     @Test
     fun noGrantMeansNoAccess() {
@@ -57,24 +48,11 @@ class PhotoPermissionsTest {
     }
 
     @Test
-    @Config(sdk = [ANDROID_12L])
-    fun legacyStorageGrantCountsAsAccess() {
-        shadowOf(application).grantPermissions(Manifest.permission.READ_EXTERNAL_STORAGE)
-
-        assertEquals(true, application.hasPhotoAccess())
-    }
-
-    @Test
     fun rationaleIsReadFromTheImagePermission() {
         val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
         shadowOf(application.packageManager)
             .setShouldShowRequestPermissionRationale(Manifest.permission.READ_MEDIA_IMAGES, true)
 
         assertEquals(true, activity.showsPhotoRationale())
-    }
-
-    private companion object {
-        const val ANDROID_13 = 33
-        const val ANDROID_12L = 32
     }
 }

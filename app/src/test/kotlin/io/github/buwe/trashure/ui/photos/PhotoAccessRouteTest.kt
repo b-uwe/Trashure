@@ -10,12 +10,18 @@ import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -30,7 +36,9 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
 
 /**
  * Promises: the system dialog opens only on a button tap, exactly once per tap, never by itself;
@@ -66,12 +74,7 @@ class PhotoAccessRouteTest {
     @Test
     fun checkingShowsNoButton() {
         rule.setContent {
-            PhotoAccessScreen(
-                state = PhotoAccessState.Checking,
-                onRequest = {},
-                onReset = {},
-                thumbnailLoader = NoThumbnails,
-            )
+            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {}, granted = {})
         }
 
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -109,8 +112,9 @@ class PhotoAccessRouteTest {
         assertEquals(1, registry.launches.size)
     }
 
+    // After a grant no access screen may remain: none of the 0a/0b/0c titles or buttons.
     @Test
-    fun grantInTheDialogShowsThePhotos() {
+    fun grantInTheDialogLeavesTheAccessScreen() {
         show()
         rule.onNodeWithText(text(R.string.access_explain_button)).performClick()
         shadowOf(ApplicationProvider.getApplicationContext<Application>())
@@ -118,7 +122,7 @@ class PhotoAccessRouteTest {
         registry.answer()
         rule.waitForIdle()
 
-        rule.onAllNodesWithTag(PHOTO_TILE_TAG, useUnmergedTree = true).assertCountEquals(PHOTOS)
+        ACCESS_SCREEN_TEXTS.forEach { rule.onNodeWithText(text(it)).assertDoesNotExist() }
     }
 
     @Test
@@ -134,8 +138,57 @@ class PhotoAccessRouteTest {
         assertEquals(0, registry.launches.size)
     }
 
+    // TalkBack users jump between headings, so every screen without access names itself by one.
+    @Test
+    fun everyScreenWithoutAccessHasItsOwnHeading() {
+        var state: PhotoAccessState by mutableStateOf(PhotoAccessState.NotAsked)
+        rule.setContent {
+            PhotoAccessScreen(state = state, onRequest = {}, onReset = {}, granted = {})
+        }
+        val titles =
+            mapOf(
+                PhotoAccessState.NotAsked to R.string.access_explain_title,
+                PhotoAccessState.Refused to R.string.access_refused_title,
+                PhotoAccessState.Denied to R.string.access_denied_title,
+            )
+
+        titles.forEach { (screen, title) ->
+            state = screen
+            rule.onNode(isHeading() and hasText(text(title))).assertExists()
+        }
+    }
+
+    // Largest font on a small phone: the longest screen must still let the user reach its button.
+    @Config(qualifiers = "w320dp-h480dp")
+    @Test
+    fun largeFontStillReachesTheButton() {
+        RuntimeEnvironment.setFontScale(LARGE_FONT)
+        store.asked = true
+        store.sawRationale = true
+        show()
+
+        rule
+            .onNodeWithText(text(R.string.access_denied_button))
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        rule.waitForIdle()
+
+        assertEquals(1, resets)
+    }
+
     private companion object {
         const val PHOTOS = 4
+        const val LARGE_FONT = 2f
+        val ACCESS_SCREEN_TEXTS =
+            listOf(
+                R.string.access_explain_title,
+                R.string.access_explain_button,
+                R.string.access_refused_title,
+                R.string.access_refused_button,
+                R.string.access_denied_title,
+                R.string.access_denied_button,
+            )
     }
 }
 

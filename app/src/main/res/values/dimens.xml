@@ -1,11 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <dimen name="screen_padding_top">32dp</dimen>
     <dimen name="screen_padding_horizontal">20dp</dimen>
     <dimen name="content_spacing">16dp</dimen>
-    <dimen name="access_icon_size">48dp</dimen>
-    <dimen name="grid_spacing">2dp</dimen>
-    <dimen name="broken_image_icon_size">24dp</dimen>
-    <!-- Requested thumbnail edge; the system scales it into the tile. -->
-    <dimen name="thumbnail_request_size">128dp</dimen>
+    <dimen name="app_logo_size">80dp</dimen>
+    <dimen name="app_logo_corner_radius">20dp</dimen>
+    <!-- Full adaptive-icon canvas (108/72 of the logo), so the box shows only its visible 72-unit centre. -->
+    <dimen name="app_logo_canvas_size">120dp</dimen>
+    <dimen name="card_corner_radius">24dp</dimen>
+    <dimen name="card_padding_horizontal">20dp</dimen>
+    <dimen name="card_padding_vertical">24dp</dimen>
+    <dimen name="header_padding_top">24dp</dimen>
+    <dimen name="header_padding_bottom">20dp</dimen>
+    <dimen name="header_spacing">12dp</dimen>
+    <dimen name="card_button_gap">16dp</dimen>
+    <dimen name="min_touch_target">48dp</dimen>
+    <dimen name="round_padding">16dp</dimen>
+    <dimen name="round_spacing">12dp</dimen>
+    <dimen name="round_header_spacing">8dp</dimen>
+    <dimen name="round_progress_spacing">6dp</dimen>
+    <dimen name="round_photo_corner_radius">28dp</dimen>
+    <!-- Kept free for the sort buttons of the next step (72dp) plus the gesture hint line above them. -->
+    <dimen name="round_actions_space">104dp</dimen>
 </resources>

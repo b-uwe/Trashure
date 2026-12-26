@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowContentResolver
 
 /**
- * Promises: the grid shows images only, newest capture first; a photo without a capture date
+ * Promises: the library lists images only, newest capture first; a photo without a capture date
  * sorts by when it was added; an old photo imported today does not jump to the front.
  */
 @RunWith(AndroidJUnit4::class)

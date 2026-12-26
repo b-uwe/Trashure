@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -80,7 +81,7 @@ class PhotoAccessViewModelTest {
             assertTrue(store.asked)
         }
 
-    // Android 11+: tapping outside the dialog is no refusal, but leaves rationale false.
+    // Tapping outside the dialog is no refusal, but leaves rationale false.
     @Test
     fun dismissedDialogShowsRefusedNotDenied() =
         runTest(dispatcher) {
@@ -211,6 +212,105 @@ class PhotoAccessViewModelTest {
             assertEquals(PhotoAccessState.Refused, vm.state.value)
         }
 
+    // The first round starts only on request, holds the newest photos, and leaving it returns to the start.
+    @Test
+    fun startRoundHoldsTheNewestPhotosAndLeaveRoundEndsIt() =
+        runTest(dispatcher) {
+            photos.photos = photos(MANY)
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+            assertNull(vm.round.value)
+
+            vm.startRound()
+            assertEquals(firstRound(photos.photos), vm.round.value)
+
+            vm.leaveRound()
+            assertNull(vm.round.value)
+        }
+
+    @Test
+    fun withoutPhotosNoRoundStarts() =
+        runTest(dispatcher) {
+            photos.photos = emptyList()
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            vm.startRound()
+
+            assertNull(vm.round.value)
+        }
+
+    // No access, no photos: neither while checking nor before the first ask.
+    @Test
+    fun withoutAccessNoRoundStarts() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.startRound()
+            assertNull(vm.round.value)
+
+            vm.refresh(granted = false, rationale = false)
+            advanceUntilIdle()
+            vm.startRound()
+
+            assertNull(vm.round.value)
+        }
+
+    // Coming back to the app re-checks access; a running round must survive that.
+    @Test
+    fun returningToTheAppKeepsTheRound() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+            vm.startRound()
+            val round = vm.round.value
+
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(round, vm.round.value)
+        }
+
+    // A round from before a revoke must not reappear after a new grant: the user starts fresh at the start screen.
+    @Test
+    fun regrantAfterRevokeStartsWithoutTheOldRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+
+            vm.refresh(granted = false, rationale = false)
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+        }
+
+    // The same when the revoke only shows while loading the photos.
+    @Test
+    fun regrantAfterRevokeDuringLoadStartsWithoutTheOldRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            photos.revoked = true
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            photos.revoked = false
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+        }
+
+    private fun roundRunning(): PhotoAccessViewModel {
+        val vm = viewModel()
+        vm.refresh(granted = true, rationale = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.startRound()
+        checkNotNull(vm.round.value)
+        return vm
+    }
+
     // Access revoked between the check and the query: no crash, the normal "not allowed" path instead.
     private fun revokedDuringLoad(): PhotoAccessState {
         val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher)
@@ -234,6 +334,10 @@ class PhotoAccessViewModelTest {
 
             assertEquals(PhotoAccessState.Refused, revokedDuringLoad())
         }
+
+    private companion object {
+        const val MANY = 12
+    }
 }
 
 private fun photos(count: Int) = List(count) { Uri.parse("content://media/external/images/media/$it") }
@@ -241,7 +345,9 @@ private fun photos(count: Int) = List(count) { Uri.parse("content://media/extern
 private class FakePhotoLibrary(
     var photos: List<Uri>,
 ) : PhotoLibrary {
-    override fun photos(): List<Uri> = photos
+    var revoked = false
+
+    override fun photos(): List<Uri> = if (revoked) throw SecurityException("revoked") else photos
 }
 
 private class FakeAskedStore : AskedStore {

@@ -4,21 +4,29 @@ import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Icon
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -27,6 +35,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +66,7 @@ fun PhotoAccessRoute(
             viewModel.onPermissionResult(activity.hasPhotoAccess(), activity.showsPhotoRationale())
         }
     val state by viewModel.state.collectAsState()
+    val round by viewModel.round.collectAsState()
     PhotoAccessScreen(
         state = state,
         onRequest = {
@@ -63,7 +74,15 @@ fun PhotoAccessRoute(
             launcher.launch(photoPermissions())
         },
         onReset = appDataReset::reset,
-        thumbnailLoader = thumbnailLoader,
+        granted = { photos ->
+            FirstRound(
+                photoCount = photos.size,
+                round = round,
+                loader = thumbnailLoader,
+                onStart = viewModel::startRound,
+                onClose = viewModel::leaveRound,
+            )
+        },
     )
 }
 
@@ -72,11 +91,11 @@ fun PhotoAccessScreen(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
-    thumbnailLoader: ThumbnailLoader,
     modifier: Modifier = Modifier,
+    granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset, thumbnailLoader)
+        AccessContent(state, onRequest, onReset, granted)
     }
 }
 
@@ -87,7 +106,7 @@ private fun AccessContent(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
-    thumbnailLoader: ThumbnailLoader,
+    granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     when (state) {
         PhotoAccessState.Checking -> {
@@ -95,42 +114,50 @@ private fun AccessContent(
         }
 
         PhotoAccessState.NotAsked -> {
-            AccessMessage(
-                header = { AccessIcon() },
+            MessageScreen(
+                title = stringResource(R.string.access_explain_title),
                 text = stringResource(R.string.access_explain_text),
-                buttonLabel = stringResource(R.string.access_explain_button),
-                onClick = onRequest,
+                button = MessageButton(stringResource(R.string.access_explain_button), onRequest),
             )
         }
 
         PhotoAccessState.Refused -> {
-            AccessMessage(
+            MessageScreen(
+                title = stringResource(R.string.access_refused_title),
                 text = stringResource(R.string.access_refused_text),
-                buttonLabel = stringResource(R.string.access_refused_button),
-                onClick = onRequest,
+                hint = stringResource(R.string.access_refused_hint),
+                button = MessageButton(stringResource(R.string.access_refused_button), onRequest),
             )
         }
 
         PhotoAccessState.Denied -> {
-            AccessMessage(
-                header = { AccessTitle(stringResource(R.string.access_denied_title)) },
+            MessageScreen(
+                title = stringResource(R.string.access_denied_title),
                 text = stringResource(R.string.access_denied_text),
                 hint = stringResource(R.string.access_denied_hint),
-                buttonLabel = stringResource(R.string.access_denied_button),
-                onClick = onReset,
+                button = MessageButton(stringResource(R.string.access_denied_button), onReset),
             )
         }
 
         is PhotoAccessState.Granted -> {
-            AllPhotos(state.photos, thumbnailLoader)
+            granted(state.photos)
         }
     }
 }
 
+/** The one action of a message screen. */
+class MessageButton(
+    val label: String,
+    val onClick: () -> Unit,
+)
+
+/** Shared layout of the message screens: app header on top, the message card in the thumb zone. */
 @Composable
-private fun AllPhotos(
-    photos: List<Uri>,
-    thumbnailLoader: ThumbnailLoader,
+internal fun MessageScreen(
+    title: String,
+    text: String,
+    button: MessageButton?,
+    hint: String? = null,
 ) {
     Column(
         modifier =
@@ -140,79 +167,110 @@ private fun AllPhotos(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
     ) {
-        Text(
-            text = stringResource(R.string.app_name),
-            style = MaterialTheme.typography.headlineMedium,
+        AppHeader()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        // fillMaxSize before verticalScroll keeps the viewport height as minimum, so Arrangement.Bottom
+        // puts the card at the bottom while large fonts can still scroll everything into view.
+        Column(
             modifier =
                 Modifier
-                    .padding(
-                        top = dimensionResource(R.dimen.screen_padding_top),
-                        start = dimensionResource(R.dimen.screen_padding_horizontal),
-                        end = dimensionResource(R.dimen.screen_padding_horizontal),
-                        bottom = dimensionResource(R.dimen.content_spacing),
-                    ).semantics { heading() },
-        )
-        // The grid scrolls behind the navigation bar and pads its own end, so the last row stays reachable.
-        PhotoGrid(photos = photos, loader = thumbnailLoader, modifier = Modifier.weight(1f))
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                    .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
+            verticalArrangement = Arrangement.Bottom,
+        ) {
+            MessageCard(title = title, text = text, hint = hint, button = button)
+        }
     }
 }
 
 @Composable
-private fun AccessIcon() {
-    // Decorative: the text below says the same.
-    Icon(
-        painter = painterResource(R.drawable.ic_photo_library),
-        contentDescription = null,
-        tint = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.size(dimensionResource(R.dimen.access_icon_size)),
-    )
-}
-
-@Composable
-private fun AccessTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.headlineMedium,
-        textAlign = TextAlign.Center,
-        modifier = Modifier.semantics { heading() },
-    )
-}
-
-/** Shared layout of the screens without access: message in the middle, one action at the bottom. */
-@Composable
-private fun AccessMessage(
-    text: String,
-    buttonLabel: String,
-    onClick: () -> Unit,
-    header: @Composable () -> Unit = {},
-    hint: String? = null,
-) {
+private fun AppHeader() {
     Column(
         modifier =
             Modifier
-                .fillMaxSize()
-                .safeDrawingPadding()
+                .fillMaxWidth()
                 .padding(
-                    horizontal = dimensionResource(R.dimen.screen_padding_horizontal),
-                    vertical = dimensionResource(R.dimen.screen_padding_top),
+                    top = dimensionResource(R.dimen.header_padding_top),
+                    bottom = dimensionResource(R.dimen.header_padding_bottom),
                 ),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
+        verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.header_spacing)),
     ) {
-        Spacer(Modifier.weight(1f))
-        header()
-        Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        hint?.let {
+        AppLogo()
+        Text(text = stringResource(R.string.app_name), style = MaterialTheme.typography.titleLarge)
+    }
+}
+
+/** The launcher icon as the home screen shows it: the visible centre of the adaptive foreground. */
+@Composable
+private fun AppLogo() {
+    Box(
+        modifier =
+            Modifier
+                .size(dimensionResource(R.dimen.app_logo_size))
+                .clip(RoundedCornerShape(dimensionResource(R.dimen.app_logo_corner_radius)))
+                .background(colorResource(R.color.ic_launcher_background)),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Decorative: the app name is written right below.
+        Image(
+            painter = painterResource(R.drawable.ic_launcher_foreground),
+            contentDescription = null,
+            modifier = Modifier.requiredSize(dimensionResource(R.dimen.app_logo_canvas_size)),
+        )
+    }
+}
+
+@Composable
+private fun MessageCard(
+    title: String,
+    text: String,
+    hint: String?,
+    button: MessageButton?,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner_radius)),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier =
+                Modifier.padding(
+                    horizontal = dimensionResource(R.dimen.card_padding_horizontal),
+                    vertical = dimensionResource(R.dimen.card_padding_vertical),
+                ),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
+        ) {
             Text(
-                text = it,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = title,
+                style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
+                modifier = Modifier.semantics { heading() },
             )
-        }
-        Spacer(Modifier.weight(1f))
-        Button(onClick = onClick, modifier = Modifier.fillMaxWidth()) {
-            Text(buttonLabel)
+            Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            hint?.let {
+                Text(
+                    text = it,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+            }
+            button?.let {
+                Spacer(Modifier.height(dimensionResource(R.dimen.card_button_gap)))
+                Button(
+                    onClick = it.onClick,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = dimensionResource(R.dimen.min_touch_target)),
+                ) {
+                    Text(it.label)
+                }
+            }
         }
     }
 }
