@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.pm.ProviderInfo
 import android.content.res.AssetFileDescriptor
 import android.database.Cursor
-import android.database.MatrixCursor
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -31,7 +30,6 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowContentResolver
 import java.io.File
@@ -63,10 +61,7 @@ class ContentResolverThumbnailLoaderTest {
         return ContentResolverThumbnailLoader(context.contentResolver, io)
     }
 
-    private fun load(
-        answer: Answer,
-        sizePx: Int = SIZE_PX,
-    ): Bitmap? = runBlocking { loader(answer).load(photo, sizePx) }
+    private fun load(answer: Answer): Bitmap? = runBlocking { loader(answer).load(photo, SIZE_PX) }
 
     @Test
     fun readablePhotoGetsAPreview() {
@@ -112,62 +107,8 @@ class ContentResolverThumbnailLoaderTest {
         }
     }
 
-    // Android 9 and older only have the legacy thumbnail API; an unreadable photo still yields none.
-    @Config(sdk = [28])
-    @Test
-    fun legacyUnreadablePhotoGetsNoPreview() {
-        assertNull(load(Answer.Missing))
-    }
-
-    @Config(sdk = [28])
-    @Test
-    fun legacyRefusedPhotoGetsNoPreview() {
-        assertNull(load(Answer.Denied))
-    }
-
-    // Android 9 and older, photo-sized preview: the legacy thumbnail is too small, so the photo itself is decoded.
-    // An upright landscape photo stays landscape, whether the media store has no row or no rotation for it.
-    @Config(sdk = [28])
-    @Test
-    fun legacyLargePreviewIsDecodedFromThePhoto() {
-        listOf(Answer.Landscape, Answer.LandscapeWithoutRow).forEach {
-            val preview = checkNotNull(load(it, LARGE_PX)) { "$it" }
-
-            assertTrue("$it ${preview.width}x${preview.height}", preview.width > preview.height)
-        }
-    }
-
-    // A portrait photo is often stored landscape plus an EXIF rotation; it must not show up sideways.
-    @Config(sdk = [28])
-    @Test
-    fun legacyLargePreviewOfARotatedPhotoStandsUpright() {
-        val preview = checkNotNull(load(Answer.RotatedJpeg, LARGE_PX))
-
-        assertTrue("${preview.width}x${preview.height}", preview.height > preview.width)
-    }
-
-    // A photo larger than the wanted size (here 1.6 times, like 12 MP on a phone screen) must not be decoded
-    // in full: old devices run out of memory. At most the wanted size, but still sharp enough to judge it.
-    @Config(sdk = [28])
-    @Test
-    fun legacyLargePreviewOfABigPhotoIsScaledDown() {
-        val preview = checkNotNull(load(Answer.BigPhoto, LARGE_PX))
-
-        assertTrue("${preview.width}", preview.width <= LARGE_PX)
-        assertTrue("${preview.width}", preview.width >= LARGE_PX / 2)
-    }
-
-    @Config(sdk = [28])
-    @Test
-    fun legacyLargeUnreadablePhotoGetsNoPreview() {
-        listOf(Answer.Missing, Answer.Denied, Answer.Garbage, Answer.NoFile).forEach {
-            assertNull("$it", load(it, LARGE_PX))
-        }
-    }
-
     private companion object {
         const val SIZE_PX = 64
-        const val LARGE_PX = 1024
         const val TIMEOUT_S = 5L
         const val POOL_THREADS = 2
         const val MS_PER_S = 1000L
@@ -180,24 +121,6 @@ private sealed interface Answer {
     data object Missing : Answer
 
     data object Denied : Answer
-
-    /** Far wider than a large preview, like a 12 MP photo compared to a phone screen. */
-    data object BigPhoto : Answer
-
-    /** A landscape photo the media store knows nothing about (its query yields no cursor). */
-    data object Landscape : Answer
-
-    /** A landscape photo whose media store query yields no row. */
-    data object LandscapeWithoutRow : Answer
-
-    /** Stored landscape, rotated by 90° per the media store, as cameras do for portrait shots. */
-    data object RotatedJpeg : Answer
-
-    /** Not an image at all. */
-    data object Garbage : Answer
-
-    /** The provider has no file to hand out (allowed by its contract: null instead of an exception). */
-    data object NoFile : Answer
 
     /** Blocks like a slow provider until its cancellation signal fires. */
     class Blocking : Answer {
@@ -227,7 +150,6 @@ private class FakeThumbnails(
         return openFile(uri, "r")?.let { AssetFileDescriptor(it, 0, AssetFileDescriptor.UNKNOWN_LENGTH) }
     }
 
-    // Both ways in (thumbnail and openInputStream) hand out the same file for the same answer.
     override fun openFile(
         uri: Uri,
         mode: String,
@@ -235,22 +157,17 @@ private class FakeThumbnails(
         when (answer) {
             Answer.Missing -> throw FileNotFoundException(uri.toString())
             Answer.Denied -> throw SecurityException(uri.toString())
-            Answer.Landscape, Answer.LandscapeWithoutRow, Answer.RotatedJpeg -> open(image(WIDE_PX, JPEG))
-            Answer.BigPhoto -> open(image(BIG_PHOTO_PX, JPEG))
-            Answer.Garbage -> open(File(dir, "garbage.jpg").apply { writeText("no image") })
-            Answer.NoFile -> null
-            Answer.Png, is Answer.Blocking -> open(image(PHOTO_PX, PNG))
+            Answer.Png, is Answer.Blocking -> open(png())
         }
 
     private fun open(file: File) = ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
 
-    private fun image(
-        widthPx: Int,
-        format: Bitmap.CompressFormat,
-    ): File {
-        val file = File(dir, "photo.${format.name.lowercase()}")
+    private fun png(): File {
+        val file = File(dir, "photo.png")
         file.outputStream().use {
-            Bitmap.createBitmap(widthPx, PHOTO_PX, Bitmap.Config.ARGB_8888).compress(format, QUALITY, it)
+            Bitmap
+                .createBitmap(PHOTO_PX, PHOTO_PX, Bitmap.Config.ARGB_8888)
+                .compress(Bitmap.CompressFormat.PNG, 100, it)
         }
         return file
     }
@@ -261,16 +178,7 @@ private class FakeThumbnails(
         selection: String?,
         selectionArgs: Array<out String>?,
         sortOrder: String?,
-    ): Cursor? =
-        when (answer) {
-            Answer.Denied -> throw SecurityException(uri.toString())
-            Answer.RotatedJpeg -> orientation(QUARTER_TURN)
-            Answer.LandscapeWithoutRow -> orientation()
-            else -> null
-        }
-
-    private fun orientation(vararg degrees: Int) =
-        MatrixCursor(arrayOf(Media.ORIENTATION)).apply { degrees.forEach { addRow(arrayOf(it)) } }
+    ): Cursor? = null
 
     override fun getType(uri: Uri): String? = null
 
@@ -294,12 +202,6 @@ private class FakeThumbnails(
 
     private companion object {
         const val PHOTO_PX = 256
-        const val WIDE_PX = 512
-        const val BIG_PHOTO_PX = 1600
-        const val QUALITY = 100
-        val JPEG = Bitmap.CompressFormat.JPEG
-        val PNG = Bitmap.CompressFormat.PNG
-        const val QUARTER_TURN = 90
         const val BLOCK_S = 5L
     }
 }

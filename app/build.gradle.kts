@@ -18,7 +18,7 @@ android {
 
     defaultConfig {
         applicationId = "io.github.buwe.trashure"
-        minSdk = 26
+        minSdk = 34
         targetSdk = 37
         versionCode = 8
         versionName = "0.0.6"
