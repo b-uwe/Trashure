@@ -13,9 +13,14 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -23,14 +28,17 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.PhotoLibraryUnavailableException
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
+import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -42,7 +50,8 @@ import org.robolectric.annotation.Config
 
 /**
  * Promises: the system dialog opens only on a button tap, exactly once per tap, never by itself;
- * "Reset" wipes the app data and never opens the dialog.
+ * "Reset" wipes the app data and never opens the dialog; loading is announced, and a failed load
+ * offers a retry that leads to the photos.
  */
 @RunWith(AndroidJUnit4::class)
 class PhotoAccessRouteTest {
@@ -51,8 +60,15 @@ class PhotoAccessRouteTest {
 
     private val registry = FakeRegistry()
     private val store = MemoryAskedStore()
-    private val photos = List(PHOTOS) { Uri.parse("content://media/external/images/media/$it") }
-    private val viewModel = PhotoAccessViewModel({ photos }, store, Dispatchers.Unconfined)
+    private val photos = photos(PHOTOS)
+    private var unavailable = false
+    private val viewModel =
+        PhotoAccessViewModel(
+            { if (unavailable) throw PhotoLibraryUnavailableException() else photos },
+            store,
+            Dispatchers.Unconfined,
+            SavedStateHandle(),
+        )
     private var resets = 0
 
     private fun show(
@@ -74,10 +90,39 @@ class PhotoAccessRouteTest {
     @Test
     fun checkingShowsNoButton() {
         rule.setContent {
-            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {}, granted = {})
+            PhotoAccessScreen(state = PhotoAccessState.Checking, actions = noActions, granted = {})
         }
 
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
+    // While loading TalkBack hears what is going on, and there is nothing to tap by mistake.
+    @Test
+    fun loadingIsAnnouncedAndOffersNoButton() {
+        rule.setContent {
+            PhotoAccessScreen(state = PhotoAccessState.Loading, actions = noActions, granted = {})
+        }
+
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+        rule
+            .onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate))
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription))
+    }
+
+    // 1c names itself by a heading and offers exactly one way on: trying again, which shows the photos.
+    @Test
+    fun loadFailedRetryLeadsToThePhotos() {
+        unavailable = true
+        show(granted = true)
+        rule.onNode(isHeading()).assertExists()
+        rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+
+        unavailable = false
+        rule.onNode(hasClickAction()).performClick()
+        rule.waitForIdle()
+
+        val start = rule.activity.resources.getQuantityString(R.plurals.first_start_button, PHOTOS, PHOTOS)
+        rule.onNodeWithText(start).assertExists()
     }
 
     @Test
@@ -143,7 +188,7 @@ class PhotoAccessRouteTest {
     fun everyScreenWithoutAccessHasItsOwnHeading() {
         var state: PhotoAccessState by mutableStateOf(PhotoAccessState.NotAsked)
         rule.setContent {
-            PhotoAccessScreen(state = state, onRequest = {}, onReset = {}, granted = {})
+            PhotoAccessScreen(state = state, actions = noActions, granted = {})
         }
         val titles =
             mapOf(
@@ -221,6 +266,8 @@ private class MemoryAskedStore : AskedStore {
     override var asked = false
     override var sawRationale = false
 }
+
+private val noActions = AccessActions(request = {}, reset = {}, retry = {})
 
 private object NoThumbnails : ThumbnailLoader {
     override suspend fun load(

@@ -1,6 +1,5 @@
 package io.github.buwe.trashure.ui.photos
 
-import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -26,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -40,11 +41,14 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AppDataReset
+import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.ThumbnailLoader
@@ -67,35 +71,51 @@ fun PhotoAccessRoute(
         }
     val state by viewModel.state.collectAsState()
     val round by viewModel.round.collectAsState()
+    val roundActions =
+        remember(viewModel) {
+            RoundActions(start = viewModel::startRound, decide = viewModel::decide, close = viewModel::leaveRound)
+        }
+    val actions =
+        remember(viewModel, appDataReset, launcher) {
+            AccessActions(
+                request = {
+                    viewModel.onRequestStarted()
+                    launcher.launch(photoPermissions())
+                },
+                reset = appDataReset::reset,
+                retry = viewModel::retry,
+            )
+        }
     PhotoAccessScreen(
         state = state,
-        onRequest = {
-            viewModel.onRequestStarted()
-            launcher.launch(photoPermissions())
-        },
-        onReset = appDataReset::reset,
+        actions = actions,
         granted = { photos ->
             FirstRound(
                 photoCount = photos.size,
                 round = round,
                 loader = thumbnailLoader,
-                onStart = viewModel::startRound,
-                onClose = viewModel::leaveRound,
+                actions = roundActions,
             )
         },
     )
 }
 
+/** What the buttons of the access screens do: ask for access, reset the app data, read the photos again. */
+class AccessActions(
+    val request: () -> Unit,
+    val reset: () -> Unit,
+    val retry: () -> Unit,
+)
+
 @Composable
 fun PhotoAccessScreen(
     state: PhotoAccessState,
-    onRequest: () -> Unit,
-    onReset: () -> Unit,
+    actions: AccessActions,
     modifier: Modifier = Modifier,
-    granted: @Composable (photos: List<Uri>) -> Unit,
+    granted: @Composable (photos: List<Photo>) -> Unit,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset, granted)
+        AccessContent(state, actions, granted)
     }
 }
 
@@ -104,9 +124,8 @@ fun PhotoAccessScreen(
 @Composable
 private fun AccessContent(
     state: PhotoAccessState,
-    onRequest: () -> Unit,
-    onReset: () -> Unit,
-    granted: @Composable (photos: List<Uri>) -> Unit,
+    actions: AccessActions,
+    granted: @Composable (photos: List<Photo>) -> Unit,
 ) {
     when (state) {
         PhotoAccessState.Checking -> {
@@ -117,7 +136,7 @@ private fun AccessContent(
             MessageScreen(
                 title = stringResource(R.string.access_explain_title),
                 text = stringResource(R.string.access_explain_text),
-                button = MessageButton(stringResource(R.string.access_explain_button), onRequest),
+                button = MessageButton(stringResource(R.string.access_explain_button), actions.request),
             )
         }
 
@@ -126,7 +145,7 @@ private fun AccessContent(
                 title = stringResource(R.string.access_refused_title),
                 text = stringResource(R.string.access_refused_text),
                 hint = stringResource(R.string.access_refused_hint),
-                button = MessageButton(stringResource(R.string.access_refused_button), onRequest),
+                button = MessageButton(stringResource(R.string.access_refused_button), actions.request),
             )
         }
 
@@ -135,13 +154,33 @@ private fun AccessContent(
                 title = stringResource(R.string.access_denied_title),
                 text = stringResource(R.string.access_denied_text),
                 hint = stringResource(R.string.access_denied_hint),
-                button = MessageButton(stringResource(R.string.access_denied_button), onReset),
+                button = MessageButton(stringResource(R.string.access_denied_button), actions.reset),
+            )
+        }
+
+        PhotoAccessState.Loading -> {
+            LoadingScreen()
+        }
+
+        PhotoAccessState.LoadFailed -> {
+            MessageScreen(
+                title = stringResource(R.string.load_failed_title),
+                text = stringResource(R.string.load_failed_text),
+                button = MessageButton(stringResource(R.string.load_failed_button), actions.retry),
             )
         }
 
         is PhotoAccessState.Granted -> {
             granted(state.photos)
         }
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    val description = stringResource(R.string.loading_description)
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(modifier = Modifier.semantics { contentDescription = description })
     }
 }
 
@@ -158,11 +197,15 @@ internal fun MessageScreen(
     text: String,
     button: MessageButton?,
     hint: String? = null,
+    announceTitle: Boolean = false,
 ) {
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
+                // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
+                // reads its title when it appears. A live region would stay silent, as the node is new.
+                .semantics { if (announceTitle) paneTitle = title }
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),

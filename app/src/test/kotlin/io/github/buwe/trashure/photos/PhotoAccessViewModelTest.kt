@@ -1,16 +1,22 @@
 package io.github.buwe.trashure.photos
 
-import android.net.Uri
+import android.os.Bundle
+import android.os.Parcel
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -19,7 +25,8 @@ import org.junit.runner.RunWith
 
 /**
  * Promises: a refusal is remembered (also across process death); only a second real refusal
- * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current photos.
+ * leads to the "denied" screen, a dismissed dialog never does; a grant shows the current photos,
+ * an unreadable library the failure screen with a retry.
  *
  * Robolectric only provides android.net.Uri here.
  */
@@ -40,7 +47,25 @@ class PhotoAccessViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = PhotoAccessViewModel(photos, store, dispatcher)
+    private var savedState = SavedStateHandle()
+
+    private fun viewModel() = PhotoAccessViewModel(photos, store, dispatcher, savedState)
+
+    /** What Android keeps over process death: the saved state, written to a parcel and read back. */
+    private fun processDeath() {
+        val parcel = Parcel.obtain()
+        try {
+            parcel.writeBundle(savedState.savedStateProvider().saveState())
+            parcel.setDataPosition(0)
+            val bundle = checkNotNull(parcel.readBundle(javaClass.classLoader))
+            savedState = SavedStateHandle(bundle.keySet().associateWith { bundle.restored(it) })
+        } finally {
+            parcel.recycle()
+        }
+    }
+
+    @Suppress("DEPRECATION") // The typed getters need the value type, which the saved state does not tell.
+    private fun Bundle.restored(key: String): Any? = get(key)
 
     private fun PhotoAccessViewModel.ask(
         granted: Boolean,
@@ -50,14 +75,99 @@ class PhotoAccessViewModelTest {
         onPermissionResult(granted = granted, rationale = rationale)
     }
 
-    // A start with access must not flash the first-ask screen while loading.
+    // A start with access shows the loading indicator, never the first-ask screen.
     @Test
-    fun startWithAccessShowsNoAccessScreenWhileLoading() =
+    fun startWithAccessShowsLoading() =
         runTest(dispatcher) {
             val vm = viewModel()
             vm.refresh(granted = true, rationale = false)
 
-            assertEquals(PhotoAccessState.Checking, vm.state.value)
+            assertEquals(PhotoAccessState.Loading, vm.state.value)
+        }
+
+    // An unreadable library is no empty gallery and no crash: the failure screen (1c) instead.
+    @Test
+    fun unavailableLibraryShowsLoadFailed() =
+        runTest(dispatcher) {
+            photos.unavailable = true
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.LoadFailed, vm.state.value)
+        }
+
+    // "Try again" shows the loading indicator and then the current photos.
+    @Test
+    fun retryAfterFailureShowsLoadingThenThePhotos() =
+        runTest(dispatcher) {
+            photos.unavailable = true
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            photos.unavailable = false
+            vm.retry()
+            assertEquals(PhotoAccessState.Loading, vm.state.value)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+        }
+
+    // Every return to the app reloads; the shown photos must not flicker to the loading indicator.
+    @Test
+    fun returningToTheAppKeepsThePhotosWhileReloading() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            vm.refresh(granted = true, rationale = false)
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+        }
+
+    // A failed reload on returning to the app must not take away what is shown: photos and round stay.
+    @Test
+    fun failedReloadKeepsThePhotosAndTheRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            val round = vm.round.value
+
+            photos.unavailable = true
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
+            assertEquals(round, vm.round.value)
+        }
+
+    // A load overtaken by the next refresh is cancelled; that is no failure and must never show 1c.
+    @Test
+    fun overtakenLoadNeverShowsLoadFailed() =
+        runTest(dispatcher) {
+            val seen = mutableListOf<PhotoAccessState>()
+            lateinit var vm: PhotoAccessViewModel
+            var calls = 0
+            vm =
+                PhotoAccessViewModel(
+                    {
+                        // The second refresh arrives while the first load is still running.
+                        if (++calls == 1) vm.refresh(granted = true, rationale = false)
+                        photos(3)
+                    },
+                    store,
+                    dispatcher,
+                    savedState,
+                )
+            backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.toList(seen) }
+
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(2, calls)
+            assertFalse(PhotoAccessState.LoadFailed in seen)
+            assertEquals(PhotoAccessState.Granted(photos(3)), vm.state.value)
         }
 
     @Test
@@ -302,6 +412,116 @@ class PhotoAccessViewModelTest {
             assertNull(vm.round.value)
         }
 
+    // Each tap decides for the photo shown and moves the round on.
+    @Test
+    fun decideRecordsTheDecisionAndShowsTheNextPhoto() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+
+            vm.decide(photo(0).uri, Decision.TRASH)
+
+            val round = checkNotNull(vm.round.value)
+            assertEquals(mapOf(photo(0).uri to Decision.TRASH), round.decisions)
+            assertEquals(photo(1), round.current)
+        }
+
+    // Without a round a stray decision changes nothing.
+    @Test
+    fun decideWithoutRoundDoesNothing() =
+        runTest(dispatcher) {
+            val vm = viewModel()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            vm.decide(photo(0).uri, Decision.TRASH)
+
+            assertNull(vm.round.value)
+        }
+
+    // Android ends the app in the background (D) or recreates it on rotation (K): the round and
+    // every decision come back exactly, and the next refresh keeps them.
+    @Test
+    fun roundAndDecisionsSurviveProcessDeath() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decide(photo(0).uri, Decision.TRASH)
+            vm.decide(photo(1).uri, Decision.TREASURE)
+            val before = vm.round.value
+
+            processDeath()
+            val recreated = viewModel()
+            recreated.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertEquals(before, recreated.round.value)
+        }
+
+    // Access revoked in the settings (A) kills the app; the restored round must not survive the
+    // check on return, not even after a new grant.
+    @Test
+    fun revokeKillingTheAppEndsTheRestoredRound() =
+        runTest(dispatcher) {
+            roundRunning().decide(photo(0).uri, Decision.TRASH)
+
+            processDeath()
+            val recreated = viewModel()
+            recreated.refresh(granted = false, rationale = false)
+            recreated.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(recreated.round.value)
+        }
+
+    // Back in the app with none of the round's photos visible (e.g. partial access with nothing
+    // selected): the user finished nothing, so the start screen comes, never "round done" (UX FINAL).
+    @Test
+    fun returningWithNoneOfTheRoundsPhotosLeadsBackToTheStart() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decide(photo(0).uri, Decision.TRASH)
+
+            photos.photos = emptyList()
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+        }
+
+    // A round the user finished stays finished on return, even when its photos are gone meanwhile.
+    @Test
+    fun aFinishedRoundStaysFinishedOnReturn() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            repeat(3) { vm.decide(photo(it).uri, Decision.TREASURE) }
+            val done = checkNotNull(vm.round.value)
+
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+            assertEquals(done, vm.round.value)
+
+            photos.photos = listOf(photo(1))
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+            assertNull(checkNotNull(vm.round.value).current)
+        }
+
+    // Back in the app after deleting a photo elsewhere (C): it leaves the round, decisions stay.
+    @Test
+    fun returningToTheAppDropsVanishedPhotosFromTheRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decide(photo(0).uri, Decision.TRASH)
+            vm.decide(photo(1).uri, Decision.TREASURE)
+
+            photos.photos = listOf(photo(1), photo(2))
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            val round = checkNotNull(vm.round.value)
+            assertEquals(listOf(photo(1), photo(2)), round.photos)
+            assertEquals(mapOf(photo(1).uri to Decision.TREASURE), round.decisions)
+        }
+
     private fun roundRunning(): PhotoAccessViewModel {
         val vm = viewModel()
         vm.refresh(granted = true, rationale = false)
@@ -313,7 +533,7 @@ class PhotoAccessViewModelTest {
 
     // Access revoked between the check and the query: no crash, the normal "not allowed" path instead.
     private fun revokedDuringLoad(): PhotoAccessState {
-        val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher)
+        val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher, savedState)
         vm.refresh(granted = true, rationale = false)
         dispatcher.scheduler.advanceUntilIdle()
         return vm.state.value
@@ -340,14 +560,18 @@ class PhotoAccessViewModelTest {
     }
 }
 
-private fun photos(count: Int) = List(count) { Uri.parse("content://media/external/images/media/$it") }
-
 private class FakePhotoLibrary(
-    var photos: List<Uri>,
+    var photos: List<Photo>,
 ) : PhotoLibrary {
     var revoked = false
+    var unavailable = false
 
-    override fun photos(): List<Uri> = if (revoked) throw SecurityException("revoked") else photos
+    override fun photos(): List<Photo> =
+        when {
+            revoked -> throw SecurityException("revoked")
+            unavailable -> throw PhotoLibraryUnavailableException()
+            else -> photos
+        }
 }
 
 private class FakeAskedStore : AskedStore {

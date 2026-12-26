@@ -7,8 +7,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,7 +18,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,28 +35,45 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.FIRST_ROUND_SIZE
+import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.ThumbnailLoader
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/** With access: the start screen (1b), or the running round once the user has started it. */
+/** What the round's buttons do: start it, decide for the photo shown, leave it. */
+class RoundActions(
+    val start: () -> Unit,
+    val decide: (shown: Uri, decision: Decision) -> Unit,
+    val close: () -> Unit,
+)
+
+/** With access: the start screen (1b), the running round once the user has started it, then its end. */
 @Composable
 fun FirstRound(
     photoCount: Int,
     round: Round?,
     loader: ThumbnailLoader,
-    onStart: () -> Unit,
-    onClose: () -> Unit,
+    actions: RoundActions,
 ) {
-    if (round == null) FirstStartScreen(photoCount, onStart) else RoundScreen(round, loader, onClose)
+    val current = round?.current
+    when {
+        round == null -> FirstStartScreen(photoCount, actions.start)
+        current == null -> RoundDoneScreen(actions.close)
+        else -> RoundScreen(round, current, loader, actions)
+    }
 }
 
 /** Board 1b: the first round is small on purpose, and the start screen says so. */
@@ -80,15 +96,26 @@ private fun FirstStartScreen(
     }
 }
 
-/** Board 2: the round shows one photo at a time; the space below stays free for the sort buttons. */
+/** Until Board 3 follows: the round is through, and nothing was deleted. */
+@Composable
+private fun RoundDoneScreen(onClose: () -> Unit) {
+    MessageScreen(
+        title = stringResource(R.string.round_done_title),
+        text = stringResource(R.string.round_done_text),
+        button = MessageButton(stringResource(R.string.round_done_button), onClose),
+        announceTitle = true,
+    )
+}
+
+/** Board 2: the round shows one photo at a time, with the sort buttons below. */
 @Composable
 private fun RoundScreen(
     round: Round,
+    current: Photo,
     loader: ThumbnailLoader,
-    onClose: () -> Unit,
+    actions: RoundActions,
 ) {
-    // The gestures and buttons that move on come in the next step; until then the round shows its first photo.
-    val position = 1
+    val position = round.position
     val total = round.photos.size
     Column(
         modifier =
@@ -98,14 +125,15 @@ private fun RoundScreen(
                 .padding(dimensionResource(R.dimen.round_padding)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_spacing)),
     ) {
-        RoundHeader(position = position, total = total, onClose = onClose)
+        RoundHeader(position = position, total = total, onClose = actions.close)
         RoundPhoto(
-            photo = round.photos[position - 1],
+            photo = current,
             description = pluralStringResource(R.plurals.round_photo_description, total, position, total),
             loader = loader,
             modifier = Modifier.weight(1f),
         )
-        Spacer(Modifier.height(dimensionResource(R.dimen.round_actions_space)))
+        // Each tap names the photo it was made for, so a tap that arrives after the next photo is ignored.
+        DecisionButtons { decision -> actions.decide(current.uri, decision) }
     }
 }
 
@@ -134,15 +162,40 @@ private fun RoundHeader(
                 text = pluralStringResource(R.plurals.round_progress, total, position, total),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Read out after each decision; the bar shows the same and stays silent.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            LinearProgressIndicator(progress = { position.toFloat() / total }, modifier = Modifier.fillMaxWidth())
+            RoundProgressBar(progress = position.toFloat() / total)
         }
+    }
+}
+
+/** Board 2's continuous bar: unlike the M3 indicator it has no gap and no stop dot. */
+@Composable
+private fun RoundProgressBar(progress: Float) {
+    val shape = RoundedCornerShape(dimensionResource(R.dimen.round_progress_corner_radius))
+    Box(
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .height(dimensionResource(R.dimen.round_progress_height))
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                .semantics { progressBarRangeInfo = ProgressBarRangeInfo(progress, 0f..1f) },
+    ) {
+        Box(
+            Modifier
+                .fillMaxWidth(progress)
+                .fillMaxHeight()
+                .clip(shape)
+                .background(MaterialTheme.colorScheme.primary),
+        )
     }
 }
 
 @Composable
 private fun RoundPhoto(
-    photo: Uri,
+    photo: Photo,
     description: String,
     loader: ThumbnailLoader,
     modifier: Modifier = Modifier,
@@ -151,7 +204,7 @@ private fun RoundPhoto(
     val containerSize = LocalWindowInfo.current.containerSize
     val sizePx = maxOf(containerSize.width, containerSize.height)
     val bitmap by produceState<ImageBitmap?>(initialValue = null, photo, sizePx) {
-        value = loader.load(photo, sizePx)?.asImageBitmap()
+        value = loader.load(photo.uri, sizePx)?.asImageBitmap()
     }
     Box(
         modifier =
