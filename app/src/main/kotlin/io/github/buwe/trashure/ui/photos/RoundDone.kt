@@ -21,6 +21,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
@@ -61,17 +63,22 @@ import io.github.buwe.trashure.photos.ThumbnailLoader
 /** Test tag of each tile on "Runde geschafft". */
 const val DONE_TILE_TAG = "done_tile"
 
+/** Test tag of the bin button on "Runde geschafft". */
+const val DONE_TRASH_TAG = "done_trash"
+
 /**
- * Board 3 "Runde geschafft": the round's numbers, then every Trash photo as a tile. A tapped tile stays, dimmed
- * and marked Später, so a second tap can make it Trash again. Nothing is deleted here.
+ * Board 3 "Runde geschafft": the round's numbers, then every Trash photo still [visible] as a tile. A tapped tile
+ * stays, dimmed and marked Später, so a second tap can make it Trash again. The app deletes nothing itself: the
+ * bin button only asks Android, which moves the photos after "Zulassen" in its own dialog.
  */
 @Composable
 internal fun RoundDoneScreen(
     round: Round,
+    visible: List<Photo>,
     loader: ThumbnailLoader,
-    onToggleLater: (Uri) -> Unit,
-    onClose: () -> Unit,
+    actions: RoundActions,
 ) {
+    val trashable = round.trashable(visible)
     val title = stringResource(R.string.round_done_title)
     Column(
         modifier =
@@ -95,19 +102,22 @@ internal fun RoundDoneScreen(
                 style = MaterialTheme.typography.headlineMedium,
                 modifier = Modifier.semantics { heading() },
             )
-            RoundNumbers(round)
-            val tiles = round.tiles
+            RoundNumbers(round, visible)
+            val tiles = round.tilesIn(visible)
             if (tiles.isNotEmpty()) {
                 Text(
                     text = stringResource(R.string.done_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Tiles(round, tiles, loader, onToggleLater)
+                Tiles(round, tiles, loader, actions.toggleLater)
             }
         }
+        if (trashable.isNotEmpty()) {
+            TrashButton(trashable.size, actions.trash)
+        }
         OutlinedButton(
-            onClick = onClose,
+            onClick = actions.close,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -118,9 +128,46 @@ internal fun RoundDoneScreen(
     }
 }
 
-/** How many photos went where in this round, and how much the Trash photos take up. */
+/**
+ * The bin button with the 30-day note above it. It names exactly the photos that would go, so a tapped tile
+ * leaves the count at once.
+ */
 @Composable
-private fun RoundNumbers(round: Round) {
+private fun TrashButton(
+    count: Int,
+    onTrash: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.done_trash_note),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Button(
+        onClick = onTrash,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = colorResource(R.color.trashure_trash),
+                contentColor = colorResource(R.color.trashure_on_trash),
+            ),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = dimensionResource(R.dimen.min_touch_target))
+                .testTag(DONE_TRASH_TAG),
+    ) {
+        Text(pluralStringResource(R.plurals.done_trash_button, count, count))
+    }
+}
+
+/**
+ * How many photos went where in this round, and how much the Trash photos take up. Only photos still [visible]
+ * count; Trash and MB only those that would go now, so the card always matches the tiles and the button.
+ */
+@Composable
+private fun RoundNumbers(
+    round: Round,
+    visible: List<Photo>,
+) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         shape = RoundedCornerShape(dimensionResource(R.dimen.done_numbers_corner_radius)),
@@ -131,9 +178,9 @@ private fun RoundNumbers(round: Round) {
             horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.done_numbers_spacing)),
             verticalAlignment = Alignment.Bottom,
         ) {
-            val trash = round.count(Decision.TRASH)
-            val treasure = round.count(Decision.TREASURE)
-            val later = round.count(Decision.LATER)
+            val trash = round.trashable(visible).size
+            val treasure = round.countIn(Decision.TREASURE, visible)
+            val later = round.countIn(Decision.LATER, visible)
             RoundNumber(
                 value = trash.toString(),
                 label = stringResource(R.string.round_trash),
@@ -153,7 +200,7 @@ private fun RoundNumbers(round: Round) {
                 color = MaterialTheme.colorScheme.onSurface,
             )
             Spacer(Modifier.weight(1f))
-            val size = Formatter.formatShortFileSize(LocalContext.current, round.trashSize)
+            val size = Formatter.formatShortFileSize(LocalContext.current, round.trashSizeIn(visible))
             RoundNumber(
                 value = size,
                 label = stringResource(R.string.done_trash_size_label),

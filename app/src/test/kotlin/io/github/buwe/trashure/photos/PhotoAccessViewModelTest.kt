@@ -47,7 +47,7 @@ class PhotoAccessViewModelTest {
     /** Outlives every ViewModel, as the file on the device does: a new ViewModel on it is a restarted app. */
     private val sortingStore = MemorySortingStore()
 
-    private fun viewModel() = PhotoAccessViewModel(photos, store, dispatcher, sortingStore)
+    private fun viewModel() = PhotoAccessViewModel(photos, store, dispatcher, sortingStore, RecordingPhotoTrash())
 
     /** Taps [decision] for photo [id] and waits until it is saved and the next photo shows. */
     private fun PhotoAccessViewModel.decided(
@@ -150,6 +150,7 @@ class PhotoAccessViewModelTest {
                     store,
                     dispatcher,
                     sortingStore,
+                    RecordingPhotoTrash(),
                 )
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.toList(seen) }
 
@@ -647,7 +648,14 @@ class PhotoAccessViewModelTest {
 
     // Access revoked between the check and the query: no crash, the normal "not allowed" path instead.
     private fun revokedDuringLoad(): PhotoAccessState {
-        val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher, sortingStore)
+        val vm =
+            PhotoAccessViewModel(
+                { throw SecurityException("revoked") },
+                store,
+                dispatcher,
+                sortingStore,
+                RecordingPhotoTrash(),
+            )
         vm.refresh(granted = true, rationale = false)
         dispatcher.scheduler.advanceUntilIdle()
         return vm.state.value

@@ -53,6 +53,12 @@ internal class SortingKeeper(
             }
         }
 
+    /**
+     * The round once every change asked for so far is saved, or null if one could not be saved: what is on
+     * screen then is not what the user chose, so nothing may act on it.
+     */
+    suspend fun settledRound(): Round? = lock.withLock { mutableRound.value.takeUnless { mutableStorageFull.value } }
+
     /** Back to the start screen; every decision of the round stays. */
     fun endRound(): Job = change { it.copy(round = null) }
 

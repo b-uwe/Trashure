@@ -1,9 +1,15 @@
 package io.github.buwe.trashure.ui.photos
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.net.Uri
 import android.text.format.Formatter
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertCountEquals
@@ -18,18 +24,23 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.MemorySortingStore
+import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,19 +51,59 @@ import org.junit.runner.RunWith
  * photo as a tile. A tapped tile stays, is marked Später and counts as Später at once, also in the MB in the
  * bin; a second tap makes it Trash again. Without a Trash photo there are no tiles and no hint. TalkBack reads
  * each number with its meaning and each tile with its state.
+ *
+ * Promises of the bin (PR-6 page, rev 13): the button names the Trash photos that would go right now, a
+ * tapped tile leaves the count at once and a second tap brings it back; without Trash there is no button.
+ * The button only asks Android: "Zulassen" leads back to the start, "Ablehnen" keeps "Runde geschafft"
+ * and the user can confirm again. Android's own dialog is replaced here by an immediate answer.
  */
 @RunWith(AndroidJUnit4::class)
 class RoundDoneTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
+    private val photoTrash = RecordingPhotoTrash()
+
+    /** What MediaStore lists right now; null until [finish] fills it. */
+    private var library: List<Photo>? = null
+    private lateinit var viewModel: PhotoAccessViewModel
+
+    /** How the user answers Android's dialog. */
+    private var answer = Activity.RESULT_OK
+
+    /** Stands in for Android's dialog: every launch is answered at once with [answer]. */
+    private val dialog =
+        object : ActivityResultRegistryOwner {
+            override val activityResultRegistry =
+                object : ActivityResultRegistry() {
+                    override fun <I, O> onLaunch(
+                        requestCode: Int,
+                        contract: ActivityResultContract<I, O>,
+                        input: I,
+                        options: ActivityOptionsCompat?,
+                    ) {
+                        dispatchResult(requestCode, answer, null)
+                    }
+                }
+        }
+
     /** Opens a round of as many photos as [decisions], sorts them in order and waits on "Runde geschafft". */
     private fun finish(vararg decisions: Decision) {
-        val library = photos(decisions.size)
-        val viewModel =
-            PhotoAccessViewModel({ library }, NeverAsked(), Dispatchers.Unconfined, MemorySortingStore())
+        library = photos(decisions.size)
+        viewModel =
+            PhotoAccessViewModel(
+                { checkNotNull(library) },
+                NeverAsked(),
+                Dispatchers.Unconfined,
+                MemorySortingStore(),
+                photoTrash,
+            )
         viewModel.refresh(granted = true, rationale = false)
-        rule.setContent { PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = BlankLoader) }
+        rule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dialog) {
+                PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = BlankLoader)
+            }
+        }
         rule.waitForIdle()
         rule.onNodeWithText(count(R.plurals.first_start_button, decisions.size)).performClick()
         rule.waitForIdle()
@@ -97,6 +148,18 @@ class RoundDoneTest {
 
     private fun tiles() = rule.onAllNodesWithTag(DONE_TILE_TAG)
 
+    /** The bin button, showing [n] photos. */
+    private fun assertBinButton(n: Int) {
+        rule
+            .onNode(hasTestTag(DONE_TRASH_TAG) and hasText(count(R.plurals.done_trash_button, n)) and hasClickAction())
+            .assertIsDisplayed()
+    }
+
+    private fun tapBin() {
+        rule.onNodeWithTag(DONE_TRASH_TAG).performClick()
+        rule.waitForIdle()
+    }
+
     // Only the badge on a tile: the "Später" under its number in the head must not count.
     private fun badges() =
         rule.onAllNodes(
@@ -126,8 +189,10 @@ class RoundDoneTest {
             assertTrue(description.orEmpty().any(String::isNotBlank))
         }
         badges().assertCountEquals(0)
-        // The tiles and "Zurück zum Start"; no bin button before slice 3.
-        rule.onAllNodes(hasClickAction()).assertCountEquals(3)
+        assertBinButton(2)
+        rule.onNodeWithText(text(R.string.done_trash_note)).assertIsDisplayed()
+        // The tiles, the bin button and "Zurück zum Start".
+        rule.onAllNodes(hasClickAction()).assertCountEquals(4)
         rule.onNode(hasClickAction() and hasText(text(R.string.round_done_button))).assertIsDisplayed()
     }
 
@@ -145,6 +210,7 @@ class RoundDoneTest {
         tiles()[1].assertIsOn()
         badges().assertCountEquals(1)
         assertNumbers(trash = 1, treasure = 1, later = 2, 2)
+        assertBinButton(1)
 
         tiles()[0].performClick()
         rule.waitForIdle()
@@ -152,9 +218,10 @@ class RoundDoneTest {
         tiles()[0].assertIsOn()
         badges().assertCountEquals(0)
         assertNumbers(trash = 2, treasure = 1, later = 1, 0, 2)
+        assertBinButton(2)
     }
 
-    // Nothing to throw away: no hint, no tiles, only the way back to the start.
+    // Nothing to throw away: no hint, no tiles, no bin button, only the way back to the start.
     @Test
     fun withoutTrashThereAreNoTilesAndNoHint() {
         finish(Decision.TREASURE, Decision.LATER, Decision.TREASURE)
@@ -162,7 +229,60 @@ class RoundDoneTest {
         tiles().assertCountEquals(0)
         rule.onAllNodesWithText(text(R.string.done_hint)).assertCountEquals(0)
         assertNumbers(trash = 0, treasure = 2, later = 1)
+        rule.onAllNodesWithTag(DONE_TRASH_TAG).assertCountEquals(0)
         rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+    }
+
+    // Promise 7: deleted in another app meanwhile: its tile goes, and button, number and MB follow at once.
+    @Test
+    fun aPhotoDeletedElsewhereLeavesTileButtonAndCard() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+
+        library = listOf(photo(1), photo(2))
+        viewModel.refresh(granted = true, rationale = false)
+        rule.waitForIdle()
+
+        tiles().assertCountEquals(1)
+        assertBinButton(1)
+        assertNumbers(trash = 1, treasure = 1, later = 0, 2)
+    }
+
+    // Promise 7: Treasure and Later photos deleted elsewhere leave the card's numbers too.
+    @Test
+    fun treasureAndLaterDeletedElsewhereLeaveTheCard() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.LATER, Decision.TREASURE)
+
+        library = listOf(photo(0), photo(3))
+        viewModel.refresh(granted = true, rationale = false)
+        rule.waitForIdle()
+
+        assertNumbers(trash = 1, treasure = 1, later = 0, 0)
+    }
+
+    // "Zulassen": Android was asked for exactly the Trash photos, then the start shows again.
+    @Test
+    fun allowingTheBinLeadsBackToTheStart() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+
+        tapBin()
+
+        assertEquals(listOf(listOf(photo(0).uri, photo(2).uri)), photoTrash.requests)
+        tiles().assertCountEquals(0)
+        rule.onNodeWithText(count(R.plurals.first_start_button, 3)).assertIsDisplayed()
+    }
+
+    // "Ablehnen": "Runde geschafft" stays as it was, and the button asks Android again.
+    @Test
+    fun refusingTheBinKeepsTheBoardAndAllowsAnotherTry() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        answer = Activity.RESULT_CANCELED
+
+        tapBin()
+
+        tiles().assertCountEquals(2)
+        assertBinButton(2)
+        tapBin()
+        assertEquals(2, photoTrash.requests.size)
     }
 }
 

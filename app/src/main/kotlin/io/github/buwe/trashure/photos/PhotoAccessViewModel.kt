@@ -21,6 +21,7 @@ class PhotoAccessViewModel(
     private val askedStore: AskedStore,
     private val ioDispatcher: CoroutineDispatcher,
     sortingStore: SortingStore,
+    photoTrash: PhotoTrash,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
     val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
@@ -35,6 +36,9 @@ class PhotoAccessViewModel(
 
     /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
     val storageFull: StateFlow<Boolean> = keeper.storageFull
+
+    /** The bin button on "Runde geschafft" and Android's answer to its dialog. */
+    val trash = TrashRequests(photoLibrary, photoTrash, keeper, ioDispatcher, viewModelScope)
 
     private var loadJob: Job? = null
 

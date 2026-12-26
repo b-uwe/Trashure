@@ -36,6 +36,7 @@ import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PhotoLibraryUnavailableException
+import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.photos
@@ -68,6 +69,7 @@ class PhotoAccessRouteTest {
             store,
             Dispatchers.Unconfined,
             MemorySortingStore(),
+            RecordingPhotoTrash(),
         )
     private var resets = 0
 
