@@ -1,0 +1,142 @@
+package io.github.buwe.trashure.photos
+
+import android.net.Uri
+import android.util.AtomicFile
+import androidx.core.net.toUri
+import java.io.File
+import java.io.FileOutputStream
+import java.io.IOException
+
+/**
+ * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
+ * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
+ *
+ * Format: the first line is [VERSION]. A [ROUND] line follows if a round is in progress, then one [PHOTO]
+ * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft") and one [DECIDED]
+ * record per decision, each "kind uri decision date size", separated by tabs.
+ * MediaStore URIs hold no tab or line break.
+ */
+class FileSortingStore(
+    file: File,
+) : SortingStore {
+    private val file = AtomicFile(file)
+
+    override fun load(): Sorting =
+        try {
+            parse(file.readFully().decodeToString().lines())
+        } catch (_: IOException) {
+            // No file yet, or one that cannot be read: nothing sorted.
+            Sorting.EMPTY
+        } catch (_: IllegalArgumentException) {
+            // Damaged or of another version: not guessed at, nothing sorted.
+            Sorting.EMPTY
+        }
+
+    override fun save(sorting: Sorting) {
+        var stream: FileOutputStream? = null
+        try {
+            stream = file.startWrite()
+            stream.write(format(sorting).encodeToByteArray())
+            file.finishWrite(stream)
+        } catch (e: IOException) {
+            // The last saved state stays; the caller tells the user instead of acting as if it were saved.
+            file.failWrite(stream)
+            throw e
+        }
+    }
+
+    /** One line after the header: a photo of the round, or a decision. */
+    private sealed interface Record {
+        class InRound(
+            val photo: Photo,
+            val decision: Decision?,
+            val takenBack: Boolean,
+        ) : Record
+
+        class Kept(
+            val uri: Uri,
+            val decided: Decided,
+        ) : Record
+    }
+
+    private companion object {
+        /** A file of another version is not guessed at: it counts as nothing sorted. */
+        const val VERSION = "1"
+        const val ROUND = "round"
+        const val PHOTO = "photo"
+        const val TAKEN_BACK = "taken-back"
+        const val DECIDED = "decided"
+        const val UNDECIDED = "-"
+        const val SEPARATOR = "\t"
+        const val FIELDS = 5
+        const val KIND_FIELD = 0
+        const val URI_FIELD = 1
+        const val DECISION_FIELD = 2
+        const val DATE_FIELD = 3
+        const val SIZE_FIELD = 4
+
+        fun format(sorting: Sorting): String =
+            buildList {
+                add(VERSION)
+                sorting.round?.let { round ->
+                    add(ROUND)
+                    round.photos.forEach {
+                        val kind = if (it.uri in round.takenBack) TAKEN_BACK else PHOTO
+                        add(record(kind, it, round.decisions[it.uri]))
+                    }
+                }
+                sorting.decided.forEach { (uri, decided) ->
+                    add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
+                }
+            }.joinToString("\n")
+
+        fun record(
+            kind: String,
+            photo: Photo,
+            decision: Decision?,
+        ): String {
+            // Not "decision?.name ?: UNDECIDED": a name is never null, so Kover counts a branch no input reaches.
+            val decisionName = if (decision == null) UNDECIDED else decision.name
+            return listOf(kind, photo.uri.toString(), decisionName, photo.dateModified, photo.size)
+                .joinToString(SEPARATOR)
+        }
+
+        /** The sorting in [lines]; throws [IllegalArgumentException] unless they are a file of this [VERSION]. */
+        fun parse(lines: List<String>): Sorting {
+            require(lines.first() == VERSION) { "Not a file of version $VERSION" }
+            val body = lines.drop(1)
+            val hasRound = body.firstOrNull() == ROUND
+            val records = body.drop(if (hasRound) 1 else 0).map { it.toRecord() }
+            val inRound = records.filterIsInstance<Record.InRound>()
+            val round =
+                Round(
+                    photos = inRound.map { it.photo },
+                    decisions =
+                        inRound
+                            .mapNotNull { record ->
+                                record.decision?.let { record.photo.uri to it }
+                            }.toMap(),
+                    takenBack = inRound.filter { it.takenBack }.mapTo(HashSet()) { it.photo.uri },
+                )
+            return Sorting(
+                round = round.takeIf { hasRound },
+                decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided },
+            )
+        }
+
+        /** One record; throws [IllegalArgumentException] if it is not one this [VERSION] writes. */
+        fun String.toRecord(): Record {
+            val fields = split(SEPARATOR)
+            require(fields.size == FIELDS) { "Not a record" }
+            // A photo of the round may still be undecided.
+            val decision = fields[DECISION_FIELD].takeUnless { it == UNDECIDED }?.let(Decision::valueOf)
+            val photo = Photo(fields[URI_FIELD].toUri(), fields[DATE_FIELD].toLong(), fields[SIZE_FIELD].toLong())
+            return when (fields[KIND_FIELD]) {
+                PHOTO -> Record.InRound(photo, decision, takenBack = false)
+                TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true)
+                DECIDED -> Record.Kept(photo.uri, Decided(requireNotNull(decision), photo.dateModified, photo.size))
+                else -> throw IllegalArgumentException("Unknown record")
+            }
+        }
+    }
+}

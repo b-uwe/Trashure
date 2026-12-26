@@ -1,8 +1,6 @@
 package io.github.buwe.trashure.photos
 
 import android.net.Uri
-import android.os.Parcelable
-import kotlinx.parcelize.Parcelize
 
 /** What the user decided for one photo of a round. */
 enum class Decision { TRASH, TREASURE, LATER }
@@ -10,12 +8,13 @@ enum class Decision { TRASH, TREASURE, LATER }
 /**
  * The photos of one sorting round, in the order they are shown, and the decisions made so far.
  * Photos are decided in order, so [decisions] always covers a leading part of [photos].
+ * [takenBack] holds the Trash photos turned into Später on "Runde geschafft": they keep their tile.
  */
-@Parcelize
 data class Round(
     val photos: List<Photo>,
     val decisions: Map<Uri, Decision> = emptyMap(),
-) : Parcelable {
+    val takenBack: Set<Uri> = emptySet(),
+) {
     /** The photo to decide next, or null once the round is through. */
     val current: Photo?
         get() = photos.firstOrNull { it.uri !in decisions }
@@ -36,6 +35,40 @@ data class Round(
         return copy(decisions = decisions + (photo.uri to decision))
     }
 
+    /** The tiles of "Runde geschafft": every photo sorted as Trash, including those taken back since. */
+    val tiles: List<Photo>
+        get() = photos.filter { decisions[it.uri] == Decision.TRASH || it.uri in takenBack }
+
+    /** How many photos of the round are decided this way right now. */
+    fun count(decision: Decision): Int = decisions.values.count { it == decision }
+
+    /** Bytes the photos now decided as Trash take up: what the bin would free. */
+    val trashSize: Long
+        get() = photos.filter { decisions[it.uri] == Decision.TRASH }.sumOf { it.size }
+
+    /**
+     * A tile tapped on "Runde geschafft": a Trash photo becomes Später, a photo taken back becomes Trash
+     * again. Anything but a tile of a finished round stays as it is.
+     */
+    fun toggleLater(tile: Uri): Round =
+        when {
+            current != null -> {
+                this
+            }
+
+            tile in takenBack -> {
+                copy(decisions = decisions + (tile to Decision.TRASH), takenBack = takenBack - tile)
+            }
+
+            decisions[tile] == Decision.TRASH -> {
+                copy(decisions = decisions + (tile to Decision.LATER), takenBack = takenBack + tile)
+            }
+
+            else -> {
+                this
+            }
+        }
+
     /**
      * The round as it goes on with only the photos still [visible], or null if their vanishing alone would
      * end it: "Runde geschafft" only follows the user's own last decision, never photos gone meanwhile.
@@ -55,6 +88,7 @@ data class Round(
         return Round(
             photos = photos.filter { it.uri in visibleUris },
             decisions = decisions.filterKeys { it in visibleUris },
+            takenBack = takenBack.filterTo(HashSet()) { it in visibleUris },
         )
     }
 }

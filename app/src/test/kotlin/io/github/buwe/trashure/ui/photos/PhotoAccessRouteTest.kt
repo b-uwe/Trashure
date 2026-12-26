@@ -28,11 +28,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
-import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
+import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PhotoLibraryUnavailableException
@@ -67,7 +67,7 @@ class PhotoAccessRouteTest {
             { if (unavailable) throw PhotoLibraryUnavailableException() else photos },
             store,
             Dispatchers.Unconfined,
-            SavedStateHandle(),
+            MemorySortingStore(),
         )
     private var resets = 0
 

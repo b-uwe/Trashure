@@ -53,11 +53,12 @@ import io.github.buwe.trashure.photos.ThumbnailLoader
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/** What the round's buttons do: start it, decide for the photo shown, leave it. */
+/** What the round's buttons do: start it, decide for the photo shown, leave it, and tap a tile at its end. */
 class RoundActions(
     val start: () -> Unit,
     val decide: (shown: Uri, decision: Decision) -> Unit,
     val close: () -> Unit,
+    val toggleLater: (tile: Uri) -> Unit,
 )
 
 /** With access: the start screen (1b), the running round once the user has started it, then its end. */
@@ -71,7 +72,7 @@ fun FirstRound(
     val current = round?.current
     when {
         round == null -> FirstStartScreen(photoCount, actions.start)
-        current == null -> RoundDoneScreen(actions.close)
+        current == null -> RoundDoneScreen(round, loader, actions.toggleLater, actions.close)
         else -> RoundScreen(round, current, loader, actions)
     }
 }
@@ -94,17 +95,6 @@ private fun FirstStartScreen(
             button = MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart),
         )
     }
-}
-
-/** Until Board 3 follows: the round is through, and nothing was deleted. */
-@Composable
-private fun RoundDoneScreen(onClose: () -> Unit) {
-    MessageScreen(
-        title = stringResource(R.string.round_done_title),
-        text = stringResource(R.string.round_done_text),
-        button = MessageButton(stringResource(R.string.round_done_button), onClose),
-        announceTitle = true,
-    )
 }
 
 /** Board 2: the round shows one photo at a time, with the sort buttons below. */

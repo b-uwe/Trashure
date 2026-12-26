@@ -1,0 +1,147 @@
+package io.github.buwe.trashure.photos
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import java.io.File
+import java.io.IOException
+
+/**
+ * Promises: what was saved comes back exactly after the app was ended or the phone restarted, Treasure
+ * included; an unreadable file means "nothing sorted yet", never a crash.
+ *
+ * Robolectric provides android.net.Uri and AtomicFile.
+ */
+@RunWith(AndroidJUnit4::class)
+class FileSortingStoreTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private val file by lazy { File(folder.root, "sorting") }
+
+    /** A fresh store on the same file, as after a restart. */
+    private fun store() = FileSortingStore(file)
+
+    private val sorting =
+        Sorting(
+            round = Round(photos(3), mapOf(photo(0).uri to Decision.TRASH, photo(1).uri to Decision.TREASURE)),
+            decided =
+                mapOf(
+                    photo(0).uri to decided(0, Decision.TRASH),
+                    photo(1).uri to decided(1, Decision.TREASURE),
+                    photo(7).uri to decided(7, Decision.LATER),
+                ),
+        )
+
+    @Test
+    fun withoutAFileNothingIsSorted() {
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    @Test
+    fun whatWasSavedComesBackAfterARestart() {
+        store().save(sorting)
+
+        assertEquals(sorting, store().load())
+    }
+
+    // Between rounds there is no round, after the last tap a finished one: both must come back as they were.
+    @Test
+    fun noRoundAndAFinishedRoundComeBackAsTheyWere() {
+        val between = sorting.copy(round = null)
+        store().save(between)
+        assertEquals(between, store().load())
+
+        val finished = sorting.copy(round = Round(listOf(photo(0)), mapOf(photo(0).uri to Decision.TRASH)))
+        store().save(finished)
+        assertEquals(finished, store().load())
+    }
+
+    // Ended on "Runde geschafft" after a tile tap: the same tiles come back, the tapped one still Später.
+    @Test
+    fun aTakenBackTileComesBackAfterARestart() {
+        val done =
+            Round(
+                photos = photos(2),
+                decisions = mapOf(photo(0).uri to Decision.LATER, photo(1).uri to Decision.TRASH),
+                takenBack = setOf(photo(0).uri),
+            )
+        val tapped = sorting.copy(round = done)
+        store().save(tapped)
+
+        assertEquals(tapped, store().load())
+    }
+
+    // Nothing of an earlier state may linger: a photo no longer listed must not come back as decided.
+    @Test
+    fun aLaterSaveReplacesTheEarlierOne() {
+        val later = Sorting(round = null, decided = mapOf(photo(2).uri to decided(2, Decision.LATER)))
+        store().save(sorting)
+        store().save(later)
+
+        assertEquals(later, store().load())
+    }
+
+    @Test
+    fun anUnreadableFileMeansNothingSortedNeverACrash() {
+        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002")) {
+            file.writeText(content)
+
+            assertEquals(content, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // A file written by another app version is not guessed at: it counts as nothing sorted.
+    @Test
+    fun aFileOfAnotherVersionMeansNothingSorted() {
+        store().save(sorting)
+        file.writeText((listOf("999") + file.readLines().drop(1)).joinToString("\n"))
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    // A file damaged in any one record is not half trusted: a lost Treasure must never pass as "undecided".
+    @Test
+    fun aDamagedRecordMeansNothingSorted() {
+        store().save(sorting)
+        val valid = file.readLines()
+        val uri = photo(4).uri
+        val damaged =
+            listOf(
+                "decided\t$uri\tTRASH\t1",
+                "decided\t$uri\t-\t1\t2",
+                "decided\t$uri\tMAYBE\t1\t2",
+                "decided\t$uri\tTRASH\tsoon\t2",
+                "kept\t$uri\tTRASH\t1\t2",
+            )
+        for (line in damaged) {
+            file.writeText((valid + line).joinToString("\n"))
+
+            assertEquals(line, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // A save that cannot be written (e.g. storage full) must not crash the app, nor damage the last saved state.
+    @Test
+    fun aFailedSaveIsReportedAndKeepsTheLastSavedState() {
+        store().save(sorting)
+        try {
+            check(folder.root.setWritable(false))
+            // Reported, so the app can say "storage full" instead of acting as if it were saved.
+            assertThrows(IOException::class.java) { store().save(Sorting.EMPTY) }
+        } finally {
+            folder.root.setWritable(true)
+        }
+
+        assertEquals(sorting, store().load())
+    }
+
+    private fun decided(
+        id: Int,
+        decision: Decision,
+    ) = Decided(decision, photo(id).dateModified, photo(id).size)
+}

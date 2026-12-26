@@ -71,9 +71,15 @@ fun PhotoAccessRoute(
         }
     val state by viewModel.state.collectAsState()
     val round by viewModel.round.collectAsState()
+    val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
-            RoundActions(start = viewModel::startRound, decide = viewModel::decide, close = viewModel::leaveRound)
+            RoundActions(
+                start = viewModel::startRound,
+                decide = viewModel::decide,
+                close = viewModel::leaveRound,
+                toggleLater = viewModel::toggleLater,
+            )
         }
     val actions =
         remember(viewModel, appDataReset, launcher) {
@@ -86,6 +92,11 @@ fun PhotoAccessRoute(
                 retry = viewModel::retry,
             )
         }
+    // Before every other screen: an unsaved step must not look as if it had happened.
+    if (storageFull) {
+        StorageFullScreen(onRetry = viewModel::retrySave)
+        return
+    }
     PhotoAccessScreen(
         state = state,
         actions = actions,
@@ -98,6 +109,22 @@ fun PhotoAccessRoute(
             )
         },
     )
+}
+
+/** The phone is full: the last step was not saved and only counts once "Nochmal versuchen" saves it. */
+@Composable
+fun StorageFullScreen(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(modifier = modifier.fillMaxSize()) {
+        MessageScreen(
+            title = stringResource(R.string.storage_full_title),
+            text = stringResource(R.string.storage_full_text),
+            button = MessageButton(stringResource(R.string.storage_full_retry), onRetry),
+            announceTitle = true,
+        )
+    }
 }
 
 /** What the buttons of the access screens do: ask for access, reset the app data, read the photos again. */
