@@ -35,9 +35,11 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -101,6 +103,7 @@ private fun RoundDoneScreen(onClose: () -> Unit) {
         title = stringResource(R.string.round_done_title),
         text = stringResource(R.string.round_done_text),
         button = MessageButton(stringResource(R.string.round_done_button), onClose),
+        announceTitle = true,
     )
 }
 
@@ -159,6 +162,8 @@ private fun RoundHeader(
                 text = pluralStringResource(R.plurals.round_progress, total, position, total),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                // Read out after each decision; the bar shows the same and stays silent.
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             RoundProgressBar(progress = position.toFloat() / total)
         }

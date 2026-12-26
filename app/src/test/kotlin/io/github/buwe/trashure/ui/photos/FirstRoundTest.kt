@@ -9,6 +9,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -90,6 +91,9 @@ class FirstRoundTest {
         }
         rule.waitForIdle()
     }
+
+    // A polite live region that reads out the text, on the text itself or on a node around it.
+    private fun announced(text: String) = isLiveRegion and (hasText(text) or hasAnyDescendant(hasText(text)))
 
     // The label is a child of its button; buttons merge their children, so look at the unmerged tree.
     private fun button(id: Int) =
@@ -246,6 +250,37 @@ class FirstRoundTest {
         rule.onNodeWithText(progress(2)).assertExists()
     }
 
+    // TalkBack users don't see the counter change: after a decision the new position is announced, once.
+    // The bar must not be announced as well, neither on its own nor as part of the announced position.
+    @Test
+    fun theNewPositionIsAnnouncedOnceAfterADecision() {
+        show(FEW)
+        startRound()
+
+        tap(R.string.round_trash)
+
+        rule.onNode(announced(progress(2)), useUnmergedTree = true).assertExists()
+        rule
+            .onAllNodes(isLiveRegion and (hasProgress or hasAnyDescendant(hasProgress)), useUnmergedTree = true)
+            .assertCountEquals(0)
+    }
+
+    // The end of the round is announced to TalkBack users when it appears and can be jumped to as a heading.
+    // It is a new screen, not a changed text: only a pane title is announced on appearing, a live region is not.
+    @Test
+    fun theEndOfTheRoundIsAnnounced() {
+        show(FEW)
+        startRound()
+
+        repeat(FEW) { tap(R.string.round_treasure) }
+
+        val title = rule.activity.getString(R.string.round_done_title)
+        rule.onNode(isHeading() and hasText(title)).assertExists()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).assertExists()
+        // Announced once: no live region reads the title a second time.
+        rule.onAllNodes(announced(title), useUnmergedTree = true).assertCountEquals(0)
+    }
+
     // After the last photo the round ends on its own screen, deletes nothing, and leads back to the start.
     @Test
     fun theLastDecisionEndsTheRoundAndLeadsBackToTheStart() {
@@ -356,6 +391,7 @@ class FirstRoundTest {
         val MIN_TOUCH = 48.dp
         val labels = listOf(R.string.round_trash, R.string.round_later, R.string.round_treasure)
         val hasProgress = SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo)
+        val isLiveRegion = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
         val hasAnyContentDescription =
             SemanticsMatcher("has a content description") {
                 it.config

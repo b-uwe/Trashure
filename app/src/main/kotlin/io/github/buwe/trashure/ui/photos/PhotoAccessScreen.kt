@@ -43,6 +43,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import io.github.buwe.trashure.R
@@ -196,11 +197,15 @@ internal fun MessageScreen(
     text: String,
     button: MessageButton?,
     hint: String? = null,
+    announceTitle: Boolean = false,
 ) {
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
+                // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
+                // reads its title when it appears. A live region would stay silent, as the node is new.
+                .semantics { if (announceTitle) paneTitle = title }
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
