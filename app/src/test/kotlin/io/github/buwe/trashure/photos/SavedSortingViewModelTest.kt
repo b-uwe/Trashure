@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
  * next photo, no start screen and no round is shown as if saved; "storage full" shows until a save really
  * works, and then exactly the failed step is saved. On "Runde geschafft" a tile tap turns a Trash photo
  * into Später and back, only for a Trash photo of the finished round, and the change is saved.
+ * Losing access drops the round, never the decisions saved so far.
  *
  * Robolectric only provides android.net.Uri here.
  */
@@ -197,6 +198,21 @@ class SavedSortingViewModelTest {
             assertFalse(vm.storageFull.value)
             assertNull(vm.round.value)
             assertNull(sortingStore.sorting.round)
+        }
+
+    // Access lost: the round goes, but what was decided stays on the device for the next round.
+    @Test
+    fun losingAccessDropsTheRoundAndKeepsTheDecisions() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+
+            vm.refresh(granted = false, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+            assertNull(sortingStore.sorting.round)
+            assertEquals(mapOf(photo(0).uri to entry(0, Decision.TRASH)), sortingStore.sorting.decided)
         }
 
     // Access lost with a full phone: the same message, and the saved round is not silently kept as if dropped.
