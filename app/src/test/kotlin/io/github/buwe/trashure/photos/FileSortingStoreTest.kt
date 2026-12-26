@@ -61,6 +61,21 @@ class FileSortingStoreTest {
         assertEquals(finished, store().load())
     }
 
+    // Ended on "Runde geschafft" after a tile tap: the same tiles come back, the tapped one still Später.
+    @Test
+    fun aTakenBackTileComesBackAfterARestart() {
+        val done =
+            Round(
+                photos = photos(2),
+                decisions = mapOf(photo(0).uri to Decision.LATER, photo(1).uri to Decision.TRASH),
+                takenBack = setOf(photo(0).uri),
+            )
+        val tapped = sorting.copy(round = done)
+        store().save(tapped)
+
+        assertEquals(tapped, store().load())
+    }
+
     // Nothing of an earlier state may linger: a photo no longer listed must not come back as decided.
     @Test
     fun aLaterSaveReplacesTheEarlierOne() {

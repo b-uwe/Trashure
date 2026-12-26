@@ -12,8 +12,9 @@ import java.io.IOException
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
  * Format: the first line is [VERSION]. A [ROUND] line follows if a round is in progress, then one [PHOTO]
- * record per photo of the round and one [DECIDED] record per decision, each "kind uri decision date size",
- * separated by tabs. MediaStore URIs hold no tab or line break.
+ * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft") and one [DECIDED]
+ * record per decision, each "kind uri decision date size", separated by tabs.
+ * MediaStore URIs hold no tab or line break.
  */
 class FileSortingStore(
     file: File,
@@ -49,6 +50,7 @@ class FileSortingStore(
         class InRound(
             val photo: Photo,
             val decision: Decision?,
+            val takenBack: Boolean,
         ) : Record
 
         class Kept(
@@ -62,10 +64,14 @@ class FileSortingStore(
         const val VERSION = "1"
         const val ROUND = "round"
         const val PHOTO = "photo"
+        const val TAKEN_BACK = "taken-back"
         const val DECIDED = "decided"
         const val UNDECIDED = "-"
         const val SEPARATOR = "\t"
         const val FIELDS = 5
+        const val KIND_FIELD = 0
+        const val URI_FIELD = 1
+        const val DECISION_FIELD = 2
         const val DATE_FIELD = 3
         const val SIZE_FIELD = 4
 
@@ -74,7 +80,10 @@ class FileSortingStore(
                 add(VERSION)
                 sorting.round?.let { round ->
                     add(ROUND)
-                    round.photos.forEach { add(record(PHOTO, it, round.decisions[it.uri])) }
+                    round.photos.forEach {
+                        val kind = if (it.uri in round.takenBack) TAKEN_BACK else PHOTO
+                        add(record(kind, it, round.decisions[it.uri]))
+                    }
                 }
                 sorting.decided.forEach { (uri, decided) ->
                     add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
@@ -107,6 +116,7 @@ class FileSortingStore(
                             .mapNotNull { record ->
                                 record.decision?.let { record.photo.uri to it }
                             }.toMap(),
+                    takenBack = inRound.filter { it.takenBack }.mapTo(HashSet()) { it.photo.uri },
                 )
             return Sorting(
                 round = round.takeIf { hasRound },
@@ -118,12 +128,12 @@ class FileSortingStore(
         fun String.toRecord(): Record {
             val fields = split(SEPARATOR)
             require(fields.size == FIELDS) { "Not a record" }
-            val (kind, uri, decisionName) = fields
             // A photo of the round may still be undecided.
-            val decision = decisionName.takeUnless { it == UNDECIDED }?.let(Decision::valueOf)
-            val photo = Photo(uri.toUri(), fields[DATE_FIELD].toLong(), fields[SIZE_FIELD].toLong())
-            return when (kind) {
-                PHOTO -> Record.InRound(photo, decision)
+            val decision = fields[DECISION_FIELD].takeUnless { it == UNDECIDED }?.let(Decision::valueOf)
+            val photo = Photo(fields[URI_FIELD].toUri(), fields[DATE_FIELD].toLong(), fields[SIZE_FIELD].toLong())
+            return when (fields[KIND_FIELD]) {
+                PHOTO -> Record.InRound(photo, decision, takenBack = false)
+                TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true)
                 DECIDED -> Record.Kept(photo.uri, Decided(requireNotNull(decision), photo.dateModified, photo.size))
                 else -> throw IllegalArgumentException("Unknown record")
             }

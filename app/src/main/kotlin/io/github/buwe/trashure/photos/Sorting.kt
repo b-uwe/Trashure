@@ -32,8 +32,17 @@ data class Sorting(
         )
     }
 
-    /** As it goes on after a restart: a round restored as finished means the start screen. */
-    fun restored(): Sorting = copy(round = round?.takeIf { it.current != null })
+    /** A tile tapped on "Runde geschafft", as [Round.toggleLater] allows; the decision changes in both places. */
+    fun toggleLater(tile: Uri): Sorting {
+        val toggled = round?.toggleLater(tile)
+        if (toggled == null || toggled == round) return this
+        val photo = toggled.photos.first { it.uri == tile }
+        val decision = toggled.decisions.getValue(tile)
+        return Sorting(
+            round = toggled,
+            decided = decided + (tile to Decided(decision, photo.dateModified, photo.size)),
+        )
+    }
 
     companion object {
         /** Nothing sorted yet. */

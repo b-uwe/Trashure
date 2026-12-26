@@ -60,7 +60,9 @@ class PhotoAccessViewModel(
             return
         }
         loadJob?.cancel()
-        mutableState.value = notGranted(rationale)
+        // Without access the round's photos are gone; a new grant starts again at the start screen.
+        keeper.endRound()
+        mutableState.value = askedStore.notGrantedState(rationale)
     }
 
     /** Reads the photos again after [PhotoAccessState.LoadFailed]. */
@@ -81,7 +83,8 @@ class PhotoAccessViewModel(
                         PhotoAccessState.Granted(photos)
                     } catch (_: SecurityException) {
                         // Revoked while loading: show the "no access" screen; the next refresh corrects it.
-                        notGranted(rationale = false)
+                        keeper.endRound()
+                        askedStore.notGrantedState(rationale = false)
                     } catch (_: PhotoLibraryUnavailableException) {
                         // Access is still there, so a list already on screen (and its round) stays.
                         shown ?: PhotoAccessState.LoadFailed
@@ -105,26 +108,29 @@ class PhotoAccessViewModel(
 
     /** Back to the start screen; the decisions of the round stay. */
     fun leaveRound() {
-        keeper.change { it.copy(round = null) }
+        keeper.endRound()
+    }
+
+    /** A tile tapped on "Runde geschafft": Trash becomes Später, a second tap makes it Trash again. */
+    fun toggleLater(tile: Uri) {
+        keeper.change { it.toggleLater(tile) }
     }
 
     /** "Nochmal versuchen": saves the step that failed. */
     fun retrySave() {
         keeper.retry()
     }
+}
 
-    private fun notGranted(rationale: Boolean): PhotoAccessState {
-        // Without access the round's photos are gone; a new grant starts again at the start screen.
-        // The decisions stay.
-        keeper.change { it.copy(round = null) }
-        if (rationale) askedStore.sawRationale = true
-        // A dismissed dialog leaves rationale false as well, so only a rationale seen
-        // earlier proves that a missing one means "refused twice".
-        return when {
-            rationale -> PhotoAccessState.Refused
-            askedStore.sawRationale -> PhotoAccessState.Denied
-            askedStore.asked -> PhotoAccessState.Refused
-            else -> PhotoAccessState.NotAsked
-        }
+/** The screen without access, from Android's [rationale] and what this store remembers of earlier answers. */
+private fun AskedStore.notGrantedState(rationale: Boolean): PhotoAccessState {
+    if (rationale) sawRationale = true
+    // A dismissed dialog leaves rationale false as well, so only a rationale seen
+    // earlier proves that a missing one means "refused twice".
+    return when {
+        rationale -> PhotoAccessState.Refused
+        sawRationale -> PhotoAccessState.Denied
+        asked -> PhotoAccessState.Refused
+        else -> PhotoAccessState.NotAsked
     }
 }

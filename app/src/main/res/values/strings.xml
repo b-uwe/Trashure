@@ -34,8 +34,25 @@
     <string name="round_treasure">Treasure</string>
     <string name="round_later">Später</string>
     <string name="round_done_title">Runde geschafft</string>
-    <string name="round_done_text">Gelöscht wird nichts.</string>
     <string name="round_done_button">Zurück zum Start</string>
+    <string name="done_hint">Das kommt in den Papierkorb. Antippen, um ein Foto doch zu behalten.</string>
+    <!-- Below the MB number on "Runde geschafft"; TalkBack reads done_trash_size instead. -->
+    <string name="done_trash_size_label">im Trash</string>
+    <string name="done_trash_size">%1$s im Trash</string>
+    <string name="done_tile_trash">Kommt in den Papierkorb</string>
+    <string name="done_later_badge">Später</string>
+    <plurals name="done_trash">
+        <item quantity="one">%d Trash</item>
+        <item quantity="other">%d Trash</item>
+    </plurals>
+    <plurals name="done_treasure">
+        <item quantity="one">%d Treasure</item>
+        <item quantity="other">%d Treasure</item>
+    </plurals>
+    <plurals name="done_later">
+        <item quantity="one">%d Später</item>
+        <item quantity="other">%d Später</item>
+    </plurals>
     <string name="storage_full_title">Speicher voll</string>
     <string name="storage_full_text">Trashure kann deine Entscheidung nicht speichern. Mach auf dem Handy Platz, dann geht es weiter.</string>
     <string name="storage_full_retry">Nochmal versuchen</string>

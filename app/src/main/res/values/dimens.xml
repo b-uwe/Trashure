@@ -28,4 +28,16 @@
     <dimen name="round_later_width">96dp</dimen>
     <dimen name="round_decision_gap">8dp</dimen>
     <dimen name="round_decision_content_padding">8dp</dimen>
+    <dimen name="done_numbers_corner_radius">20dp</dimen>
+    <dimen name="done_numbers_padding">16dp</dimen>
+    <dimen name="done_numbers_spacing">16dp</dimen>
+    <dimen name="done_tile_spacing">8dp</dimen>
+    <dimen name="done_tile_corner_radius">12dp</dimen>
+    <dimen name="done_badge_corner_radius">8dp</dimen>
+    <dimen name="done_badge_margin">8dp</dimen>
+    <dimen name="done_badge_padding_horizontal">8dp</dimen>
+    <dimen name="done_badge_padding_vertical">2dp</dimen>
+    <!-- A tile taken back to Später stays visible but steps back behind the Trash tiles. -->
+    <item name="done_tile_later_alpha" format="float" type="dimen">0.38</item>
+    <integer name="done_tile_columns">3</integer>
 </resources>

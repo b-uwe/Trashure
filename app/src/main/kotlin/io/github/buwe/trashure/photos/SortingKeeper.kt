@@ -53,14 +53,17 @@ internal class SortingKeeper(
             }
         }
 
+    /** Back to the start screen; every decision of the round stays. */
+    fun endRound(): Job = change { it.copy(round = null) }
+
     /** "Nochmal versuchen": saves the change that failed, as it stands when its turn comes. */
     fun retry(): Job = scope.launch { applyLocked { failedChange } }
 
     private suspend fun applyLocked(pick: () -> (Sorting) -> Sorting) =
         lock.withLock {
             val change = pick()
-            // The first change reads the store; a round restored as finished means the start screen.
-            val before = sorting ?: withContext(ioDispatcher) { store.load() }.restored()
+            // The first change reads the store; a finished round comes back as "Runde geschafft".
+            val before = sorting ?: withContext(ioDispatcher) { store.load() }
             sorting = before
             val after = change(before)
             try {

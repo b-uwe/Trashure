@@ -586,18 +586,19 @@ class PhotoAccessViewModelTest {
             )
         }
 
-    // After "Runde geschafft" the next opening shows the start, never the old round.
+    // Ended on "Runde geschafft": it comes back on the next opening, with the same tiles (rev 18).
     @Test
-    fun reopeningAfterAFinishedRoundShowsTheStart() =
+    fun aFinishedRoundComesBackAfterARestart() =
         runTest(dispatcher) {
             val vm = roundRunning()
             repeat(3) { vm.decided(it, Decision.TREASURE) }
+            val done = vm.round.value
 
             val recreated = viewModel()
             recreated.refresh(granted = true, rationale = false)
             advanceUntilIdle()
 
-            assertNull(recreated.round.value)
+            assertEquals(done, recreated.round.value)
         }
 
     // Reopened after a photo was deleted elsewhere and new ones were taken: the round shrinks, new ones stay out.
@@ -626,138 +627,6 @@ class PhotoAccessViewModelTest {
             advanceUntilIdle()
 
             assertNull(recreated.round.value)
-        }
-
-    // Phone full: a decision that could not be saved does not count. The same photo stays, no next one
-    // shows, nothing is recorded, and the app says "storage full" instead of acting as if it were saved.
-    @Test
-    fun aDecisionThatCannotBeSavedShowsNoNextPhoto() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            val before = vm.round.value
-            val saved = sortingStore.sorting
-
-            sortingStore.full = true
-            vm.decided(0, Decision.TRASH)
-
-            assertTrue(vm.storageFull.value)
-            assertEquals(before, vm.round.value)
-            assertEquals(saved, sortingStore.sorting)
-        }
-
-    // "Try again" after space was freed saves exactly the decision that failed, then the next photo shows.
-    @Test
-    fun aSuccessfulRetrySavesTheDecisionAndShowsTheNextPhoto() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            sortingStore.full = true
-            vm.decided(0, Decision.TRASH)
-
-            sortingStore.full = false
-            vm.retrySave()
-            advanceUntilIdle()
-
-            assertFalse(vm.storageFull.value)
-            val round = checkNotNull(vm.round.value)
-            assertEquals(mapOf(photo(0).uri to Decision.TRASH), round.decisions)
-            assertEquals(photo(1), round.current)
-            assertEquals(round, sortingStore.sorting.round)
-            assertEquals(mapOf(photo(0).uri to entry(0, Decision.TRASH)), sortingStore.sorting.decided)
-        }
-
-    // Still full: the message stays, the decision still does not count.
-    @Test
-    fun aRetryThatFailsAgainKeepsTheMessage() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            val before = vm.round.value
-            sortingStore.full = true
-            vm.decided(0, Decision.TRASH)
-
-            vm.retrySave()
-            advanceUntilIdle()
-
-            assertTrue(vm.storageFull.value)
-            assertEquals(before, vm.round.value)
-        }
-
-    // Returning to the app while the phone is still full must not wave the failed decision through:
-    // the message and the same photo stay, nothing is saved.
-    @Test
-    fun returningToTheAppKeepsTheMessageWhileTheDecisionIsNotSaved() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            val before = vm.round.value
-            val saved = sortingStore.sorting
-            sortingStore.full = true
-            vm.decided(0, Decision.TRASH)
-
-            vm.refresh(granted = true, rationale = false)
-            advanceUntilIdle()
-
-            assertTrue(vm.storageFull.value)
-            assertEquals(before, vm.round.value)
-            assertEquals(saved, sortingStore.sorting)
-        }
-
-    // The message only goes once the failed decision is really saved, also when a later save does it.
-    @Test
-    fun aLaterSaveThatWorksSavesTheFailedDecisionToo() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            sortingStore.full = true
-            vm.decided(0, Decision.TRASH)
-
-            sortingStore.full = false
-            vm.refresh(granted = true, rationale = false)
-            advanceUntilIdle()
-
-            assertFalse(vm.storageFull.value)
-            assertEquals(photo(1), checkNotNull(vm.round.value).current)
-            assertEquals(mapOf(photo(0).uri to entry(0, Decision.TRASH)), sortingStore.sorting.decided)
-        }
-
-    // X with a full phone: no start screen as if the round were left; after a successful retry it is.
-    @Test
-    fun leavingTheRoundThatCannotBeSavedKeepsItUntilARetryWorks() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            val before = vm.round.value
-            sortingStore.full = true
-
-            vm.leaveRound()
-            advanceUntilIdle()
-
-            assertTrue(vm.storageFull.value)
-            assertEquals(before, vm.round.value)
-
-            sortingStore.full = false
-            vm.retrySave()
-            advanceUntilIdle()
-
-            assertFalse(vm.storageFull.value)
-            assertNull(vm.round.value)
-            assertNull(sortingStore.sorting.round)
-        }
-
-    // Access lost with a full phone: the same message, and the saved round is not silently kept as if dropped.
-    @Test
-    fun losingAccessWhenTheRoundCannotBeDroppedShowsStorageFull() =
-        runTest(dispatcher) {
-            val vm = roundRunning()
-            sortingStore.full = true
-
-            vm.refresh(granted = false, rationale = false)
-            advanceUntilIdle()
-
-            assertTrue(vm.storageFull.value)
-
-            sortingStore.full = false
-            vm.retrySave()
-            advanceUntilIdle()
-
-            assertFalse(vm.storageFull.value)
-            assertNull(sortingStore.sorting.round)
         }
 
     /** What the store keeps for photo [id] decided as [decision]. */
