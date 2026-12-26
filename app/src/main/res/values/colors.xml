@@ -8,6 +8,9 @@
     <color name="trashure_on_trash_container">#FFB59E</color>
     <color name="trashure_treasure_container">#4A3B00</color>
     <color name="trashure_on_treasure_container">#FFE08A</color>
+    <!-- Bin button on target screen 3 "Runde geschafft": the main action, strong on purpose. -->
+    <color name="trashure_trash">#FF8A65</color>
+    <color name="trashure_on_trash">#3A0B00</color>
 
     <!-- Launcher icon, variant 3d from the icon page. -->
     <color name="ic_launcher_background">#2B2930</color>

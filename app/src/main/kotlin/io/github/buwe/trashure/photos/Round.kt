@@ -35,16 +35,35 @@ data class Round(
         return copy(decisions = decisions + (photo.uri to decision))
     }
 
-    /** The tiles of "Runde geschafft": every photo sorted as Trash, including those taken back since. */
-    val tiles: List<Photo>
-        get() = photos.filter { decisions[it.uri] == Decision.TRASH || it.uri in takenBack }
+    /**
+     * The tiles of "Runde geschafft": every photo sorted as Trash, including those taken back since, that is
+     * still [visible] exactly as it was sorted. A photo edited, deleted or no longer shared loses its tile.
+     */
+    fun tilesIn(visible: List<Photo>): List<Photo> {
+        val unchanged = visible.toHashSet()
+        return photos.filter { (decisions[it.uri] == Decision.TRASH || it.uri in takenBack) && it in unchanged }
+    }
 
-    /** How many photos of the round are decided this way right now. */
-    fun count(decision: Decision): Int = decisions.values.count { it == decision }
+    /**
+     * What the bin button sends to Android: the photos decided as Trash right now that are still [visible]
+     * exactly as they were sorted. A photo edited since, by date or by size, was not the one judged.
+     */
+    fun trashable(visible: List<Photo>): List<Photo> {
+        val unchanged = visible.toHashSet()
+        return photos.filter { decisions[it.uri] == Decision.TRASH && it in unchanged }
+    }
 
-    /** Bytes the photos now decided as Trash take up: what the bin would free. */
-    val trashSize: Long
-        get() = photos.filter { decisions[it.uri] == Decision.TRASH }.sumOf { it.size }
+    /** Bytes the [trashable] photos take up: what the bin would free. */
+    fun trashSizeIn(visible: List<Photo>): Long = trashable(visible).sumOf { it.size }
+
+    /** How many photos of the round still [visible] are decided this way right now. */
+    fun countIn(
+        decision: Decision,
+        visible: List<Photo>,
+    ): Int {
+        val visibleUris = visible.mapTo(HashSet()) { it.uri }
+        return decisions.count { (uri, decided) -> decided == decision && uri in visibleUris }
+    }
 
     /**
      * A tile tapped on "Runde geschafft": a Trash photo becomes Später, a photo taken back becomes Trash
@@ -72,12 +91,13 @@ data class Round(
     /**
      * The round as it goes on with only the photos still [visible], or null if their vanishing alone would
      * end it: "Runde geschafft" only follows the user's own last decision, never photos gone meanwhile.
+     * A finished round stays whole: a photo no longer shared keeps its Trash and is back once shared again;
+     * [tilesIn] and [trashable] leave out what is not visible.
      */
-    fun continuedWith(visible: List<Photo>): Round? =
-        reconciledWith(visible).takeUnless {
-            current != null &&
-                it.current == null
-        }
+    fun continuedWith(visible: List<Photo>): Round? {
+        if (current == null) return this
+        return reconciledWith(visible).takeUnless { it.current == null }
+    }
 
     /**
      * Keeps only the photos still [visible], each with its decision. New photos do not join a running

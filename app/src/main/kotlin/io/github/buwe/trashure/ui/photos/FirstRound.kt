@@ -53,26 +53,30 @@ import io.github.buwe.trashure.photos.ThumbnailLoader
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/** What the round's buttons do: start it, decide for the photo shown, leave it, and tap a tile at its end. */
+/**
+ * What the round's buttons do: start it, decide for the photo shown, leave it, and at its end tap a tile or
+ * ask Android to move the Trash photos to its bin.
+ */
 class RoundActions(
     val start: () -> Unit,
     val decide: (shown: Uri, decision: Decision) -> Unit,
     val close: () -> Unit,
     val toggleLater: (tile: Uri) -> Unit,
+    val trash: () -> Unit,
 )
 
 /** With access: the start screen (1b), the running round once the user has started it, then its end. */
 @Composable
 fun FirstRound(
-    photoCount: Int,
+    photos: List<Photo>,
     round: Round?,
     loader: ThumbnailLoader,
     actions: RoundActions,
 ) {
     val current = round?.current
     when {
-        round == null -> FirstStartScreen(photoCount, actions.start)
-        current == null -> RoundDoneScreen(round, loader, actions.toggleLater, actions.close)
+        round == null -> FirstStartScreen(photos.size, actions.start)
+        current == null -> RoundDoneScreen(round, photos, loader, actions)
         else -> RoundScreen(round, current, loader, actions)
     }
 }

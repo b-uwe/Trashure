@@ -124,26 +124,6 @@ class RoundTest {
         assertEquals(once, once.reconciledWith(listOf(photo(0), photo(2))))
     }
 
-    // On "Runde geschafft" a photo taken back as Später was deleted meanwhile: its tile goes, the other
-    // tiles keep their state, and the round stays finished.
-    @Test
-    fun aDeletedTakenBackPhotoLosesItsTileAndTheRestStays() {
-        val done =
-            firstRound(photos(FEW))
-                .decide(photo(0).uri, Decision.TRASH)
-                .decide(photo(1).uri, Decision.TRASH)
-                .decide(photo(2).uri, Decision.TREASURE)
-                .toggleLater(photo(0).uri)
-                .toggleLater(photo(1).uri)
-
-        val reconciled = requireNotNull(done.continuedWith(listOf(photo(1), photo(2))))
-
-        assertEquals(listOf(photo(1)), reconciled.tiles)
-        assertEquals(setOf(photo(1).uri), reconciled.takenBack)
-        assertNull(reconciled.current)
-        assertEquals(reconciled, reconciled.toggleLater(photo(0).uri))
-    }
-
     // All photos gone: no crash and nothing left to decide.
     @Test
     fun aRoundWithoutVisiblePhotosHasNothingToDecide() {

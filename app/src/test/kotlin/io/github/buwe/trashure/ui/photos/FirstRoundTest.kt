@@ -46,6 +46,7 @@ import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
@@ -84,7 +85,8 @@ class FirstRoundTest {
         fontScale: Float = 1f,
     ) {
         val library = photos(count)
-        viewModel = PhotoAccessViewModel({ library }, NoStore(), Dispatchers.Unconfined, sortingStore)
+        viewModel =
+            PhotoAccessViewModel({ library }, NoStore(), Dispatchers.Unconfined, sortingStore, RecordingPhotoTrash())
         viewModel.refresh(granted = true, rationale = false)
         rule.setContent {
             val density = LocalDensity.current

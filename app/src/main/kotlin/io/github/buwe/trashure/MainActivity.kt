@@ -14,6 +14,7 @@ import io.github.buwe.trashure.photos.ActivityManagerAppDataReset
 import io.github.buwe.trashure.photos.ContentResolverThumbnailLoader
 import io.github.buwe.trashure.photos.FileSortingStore
 import io.github.buwe.trashure.photos.MediaStorePhotoLibrary
+import io.github.buwe.trashure.photos.MediaStorePhotoTrash
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.SharedPreferencesAskedStore
 import io.github.buwe.trashure.photos.hasPhotoAccess
@@ -33,6 +34,7 @@ class MainActivity : ComponentActivity() {
                         SharedPreferencesAskedStore(application.getSharedPreferences(PREFERENCES, MODE_PRIVATE)),
                     ioDispatcher = Dispatchers.IO,
                     sortingStore = FileSortingStore(application.filesDir.resolve(SORTING_FILE)),
+                    photoTrash = MediaStorePhotoTrash(application.contentResolver),
                 )
             }
         }
