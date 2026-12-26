@@ -11,8 +11,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Derives the access state from what Android reports plus [AskedStore]. Nothing else is kept,
- * so after process death the next [refresh] restores exactly the same state.
+ * Derives the access state from what Android reports plus [AskedStore], so after process death the
+ * next [refresh] restores exactly the same state. Only the running [round] is lost then.
  */
 class PhotoAccessViewModel(
     private val photoLibrary: PhotoLibrary,
@@ -21,6 +21,12 @@ class PhotoAccessViewModel(
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
     val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
+
+    // Kept apart from the access state, so the refresh on every return to the app leaves the round alone.
+    private val mutableRound = MutableStateFlow<Round?>(null)
+
+    /** The running round, or null while the start screen is shown. Not restored after process death. */
+    val round: StateFlow<Round?> = mutableRound.asStateFlow()
 
     private var loadJob: Job? = null
 
@@ -56,6 +62,16 @@ class PhotoAccessViewModel(
             return
         }
         mutableState.value = notGranted(rationale)
+    }
+
+    /** Starts the first round; without access or without photos there is nothing to sort. */
+    fun startRound() {
+        val photos = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
+        if (photos.isNotEmpty()) mutableRound.value = firstRound(photos)
+    }
+
+    fun leaveRound() {
+        mutableRound.value = null
     }
 
     private fun notGranted(rationale: Boolean): PhotoAccessState {

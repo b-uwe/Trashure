@@ -14,4 +14,11 @@
     <dimen name="header_spacing">12dp</dimen>
     <dimen name="card_button_gap">16dp</dimen>
     <dimen name="min_touch_target">48dp</dimen>
+    <dimen name="round_padding">16dp</dimen>
+    <dimen name="round_spacing">12dp</dimen>
+    <dimen name="round_header_spacing">8dp</dimen>
+    <dimen name="round_progress_spacing">6dp</dimen>
+    <dimen name="round_photo_corner_radius">28dp</dimen>
+    <!-- Kept free for the sort buttons of the next step (72dp) plus the gesture hint line above them. -->
+    <dimen name="round_actions_space">104dp</dimen>
 </resources>

@@ -2,6 +2,7 @@ package io.github.buwe.trashure.ui.photos
 
 import android.Manifest
 import android.app.Application
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
@@ -28,6 +29,7 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -60,7 +62,7 @@ class PhotoAccessRouteTest {
         viewModel.refresh(granted, rationale)
         rule.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
-                PhotoAccessRoute(viewModel, appDataReset = { resets++ })
+                PhotoAccessRoute(viewModel, appDataReset = { resets++ }, thumbnailLoader = NoThumbnails)
             }
         }
         rule.waitForIdle()
@@ -72,7 +74,7 @@ class PhotoAccessRouteTest {
     @Test
     fun checkingShowsNoButton() {
         rule.setContent {
-            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {})
+            PhotoAccessScreen(state = PhotoAccessState.Checking, onRequest = {}, onReset = {}, granted = {})
         }
 
         rule.onAllNodes(hasClickAction()).assertCountEquals(0)
@@ -141,7 +143,7 @@ class PhotoAccessRouteTest {
     fun everyScreenWithoutAccessHasItsOwnHeading() {
         var state: PhotoAccessState by mutableStateOf(PhotoAccessState.NotAsked)
         rule.setContent {
-            PhotoAccessScreen(state = state, onRequest = {}, onReset = {})
+            PhotoAccessScreen(state = state, onRequest = {}, onReset = {}, granted = {})
         }
         val titles =
             mapOf(
@@ -218,4 +220,11 @@ private class FakeRegistry :
 private class MemoryAskedStore : AskedStore {
     override var asked = false
     override var sawRationale = false
+}
+
+private object NoThumbnails : ThumbnailLoader {
+    override suspend fun load(
+        uri: Uri,
+        sizePx: Int,
+    ): Bitmap? = null
 }

@@ -1,5 +1,6 @@
 package io.github.buwe.trashure.ui.photos
 
+import android.net.Uri
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -46,6 +47,7 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AppDataReset
 import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
+import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.hasPhotoAccess
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.showsPhotoRationale
@@ -56,6 +58,7 @@ import io.github.buwe.trashure.ui.CoverageExcludedDispatch
 fun PhotoAccessRoute(
     viewModel: PhotoAccessViewModel,
     appDataReset: AppDataReset,
+    thumbnailLoader: ThumbnailLoader,
 ) {
     val activity = checkNotNull(LocalActivity.current)
     val launcher =
@@ -63,6 +66,7 @@ fun PhotoAccessRoute(
             viewModel.onPermissionResult(activity.hasPhotoAccess(), activity.showsPhotoRationale())
         }
     val state by viewModel.state.collectAsState()
+    val round by viewModel.round.collectAsState()
     PhotoAccessScreen(
         state = state,
         onRequest = {
@@ -70,6 +74,15 @@ fun PhotoAccessRoute(
             launcher.launch(photoPermissions())
         },
         onReset = appDataReset::reset,
+        granted = { photos ->
+            FirstRound(
+                photoCount = photos.size,
+                round = round,
+                loader = thumbnailLoader,
+                onStart = viewModel::startRound,
+                onClose = viewModel::leaveRound,
+            )
+        },
     )
 }
 
@@ -79,9 +92,10 @@ fun PhotoAccessScreen(
     onRequest: () -> Unit,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     Surface(modifier = modifier.fillMaxSize()) {
-        AccessContent(state, onRequest, onReset)
+        AccessContent(state, onRequest, onReset, granted)
     }
 }
 
@@ -92,6 +106,7 @@ private fun AccessContent(
     state: PhotoAccessState,
     onRequest: () -> Unit,
     onReset: () -> Unit,
+    granted: @Composable (photos: List<Uri>) -> Unit,
 ) {
     when (state) {
         PhotoAccessState.Checking -> {
@@ -99,47 +114,49 @@ private fun AccessContent(
         }
 
         PhotoAccessState.NotAsked -> {
-            AccessMessage(
+            MessageScreen(
                 title = stringResource(R.string.access_explain_title),
                 text = stringResource(R.string.access_explain_text),
-                buttonLabel = stringResource(R.string.access_explain_button),
-                onClick = onRequest,
+                button = MessageButton(stringResource(R.string.access_explain_button), onRequest),
             )
         }
 
         PhotoAccessState.Refused -> {
-            AccessMessage(
+            MessageScreen(
                 title = stringResource(R.string.access_refused_title),
                 text = stringResource(R.string.access_refused_text),
                 hint = stringResource(R.string.access_refused_hint),
-                buttonLabel = stringResource(R.string.access_refused_button),
-                onClick = onRequest,
+                button = MessageButton(stringResource(R.string.access_refused_button), onRequest),
             )
         }
 
         PhotoAccessState.Denied -> {
-            AccessMessage(
+            MessageScreen(
                 title = stringResource(R.string.access_denied_title),
                 text = stringResource(R.string.access_denied_text),
                 hint = stringResource(R.string.access_denied_hint),
-                buttonLabel = stringResource(R.string.access_denied_button),
-                onClick = onReset,
+                button = MessageButton(stringResource(R.string.access_denied_button), onReset),
             )
         }
 
         is PhotoAccessState.Granted -> {
-            // Nothing to show yet: the first round takes this place in the next step.
+            granted(state.photos)
         }
     }
 }
 
-/** Shared layout of the screens without access: app header on top, the message card in the thumb zone. */
+/** The one action of a message screen. */
+class MessageButton(
+    val label: String,
+    val onClick: () -> Unit,
+)
+
+/** Shared layout of the message screens: app header on top, the message card in the thumb zone. */
 @Composable
-private fun AccessMessage(
+internal fun MessageScreen(
     title: String,
     text: String,
-    buttonLabel: String,
-    onClick: () -> Unit,
+    button: MessageButton?,
     hint: String? = null,
 ) {
     Column(
@@ -163,7 +180,7 @@ private fun AccessMessage(
                     .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
             verticalArrangement = Arrangement.Bottom,
         ) {
-            MessageCard(title = title, text = text, hint = hint, buttonLabel = buttonLabel, onClick = onClick)
+            MessageCard(title = title, text = text, hint = hint, button = button)
         }
     }
 }
@@ -211,8 +228,7 @@ private fun MessageCard(
     title: String,
     text: String,
     hint: String?,
-    buttonLabel: String,
-    onClick: () -> Unit,
+    button: MessageButton?,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -243,15 +259,17 @@ private fun MessageCard(
                     textAlign = TextAlign.Center,
                 )
             }
-            Spacer(Modifier.height(dimensionResource(R.dimen.card_button_gap)))
-            Button(
-                onClick = onClick,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dimensionResource(R.dimen.min_touch_target)),
-            ) {
-                Text(buttonLabel)
+            button?.let {
+                Spacer(Modifier.height(dimensionResource(R.dimen.card_button_gap)))
+                Button(
+                    onClick = it.onClick,
+                    modifier =
+                        Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = dimensionResource(R.dimen.min_touch_target)),
+                ) {
+                    Text(it.label)
+                }
             }
         }
     }

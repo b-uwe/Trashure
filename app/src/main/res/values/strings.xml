@@ -14,4 +14,26 @@
     <string name="access_denied_hint">Trashure schließt sich danach. Öffne es dann einfach erneut.</string>
     <string name="access_denied_button">Zurücksetzen</string>
 
+    <string name="first_start_title">Fang klein an</string>
+    <plurals name="first_start_text">
+        <item quantity="one">Zuerst nur das neueste Foto. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
+        <item quantity="other">Zuerst nur die %d neuesten Fotos. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
+    </plurals>
+    <string name="first_start_no_photos">Noch keine Fotos gefunden.</string>
+    <plurals name="first_start_button">
+        <item quantity="one">%d Foto sortieren</item>
+        <item quantity="other">%d Fotos sortieren</item>
+    </plurals>
+
+    <string name="round_close">Pause, zurück zum Start</string>
+    <!-- Quantity is the round size (the second number). -->
+    <plurals name="round_progress">
+        <item quantity="one">%1$d von %2$d</item>
+        <item quantity="other">%1$d von %2$d</item>
+    </plurals>
+    <plurals name="round_photo_description">
+        <item quantity="one">Foto %1$d von %2$d</item>
+        <item quantity="other">Foto %1$d von %2$d</item>
+    </plurals>
+
 </resources>
