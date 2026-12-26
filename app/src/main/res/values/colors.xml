@@ -3,6 +3,11 @@
 <resources>
     <color name="trashure_background">#141218</color>
     <color name="trashure_on_background">#E6E0E9</color>
+    <!-- Sort buttons, from target screen 2 "Aufräumen". -->
+    <color name="trashure_trash_container">#5C2A1C</color>
+    <color name="trashure_on_trash_container">#FFB59E</color>
+    <color name="trashure_treasure_container">#4A3B00</color>
+    <color name="trashure_on_treasure_container">#FFE08A</color>
 
     <!-- Launcher icon, variant 3d from the icon page. -->
     <color name="ic_launcher_background">#2B2930</color>

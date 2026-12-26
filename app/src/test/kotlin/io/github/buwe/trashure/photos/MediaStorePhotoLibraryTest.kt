@@ -29,14 +29,14 @@ import org.robolectric.shadows.ShadowContentResolver
  */
 @RunWith(AndroidJUnit4::class)
 class MediaStorePhotoLibraryTest {
-    private fun photos(vararg rows: Row): List<Uri> = photosFrom(rows.toList())
+    private fun photos(vararg rows: Row): List<Uri> = photosFrom(rows.toList()).map { it.uri }
 
     private fun photosFrom(
         rows: List<Row>?,
         failure: RuntimeException? = null,
         columns: Array<String> = COLUMNS,
         readFailure: RuntimeException? = null,
-    ): List<Uri> {
+    ): List<Photo> {
         val images = FakeImages(rows, failure, columns, readFailure)
         ShadowContentResolver.registerProviderInternal(AUTHORITY, images)
         val resolver = ApplicationProvider.getApplicationContext<Context>().contentResolver
@@ -74,6 +74,14 @@ class MediaStorePhotoLibraryTest {
             )
 
         assertEquals(uris(3, 2, 4, 1), result)
+    }
+
+    // Modification date and size are what later proves a photo unchanged before it is trashed (promise H).
+    @Test
+    fun eachPhotoCarriesItsModificationDateAndSize() {
+        val result = photosFrom(listOf(Row(7, taken = 1L, modified = 1_700_000_123L, size = 4_567_890L)))
+
+        assertEquals(listOf(Photo(uris(7).single(), dateModified = 1_700_000_123L, size = 4_567_890L)), result)
     }
 
     // MediaStore may answer null (e.g. while the media provider restarts): that is no empty gallery.
@@ -119,7 +127,7 @@ class MediaStorePhotoLibraryTest {
     }
 
     private companion object {
-        val COLUMNS = arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED)
+        val COLUMNS = arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED, Media.SIZE)
     }
 }
 
@@ -127,6 +135,8 @@ private class Row(
     val id: Long,
     val taken: Long?,
     val added: Long = 0L,
+    val modified: Long = 0L,
+    val size: Long = 0L,
 )
 
 private class FakeImages(
@@ -156,6 +166,8 @@ private class FakeImages(
                             Media._ID to row.id,
                             Media.DATE_TAKEN to row.taken,
                             Media.DATE_ADDED to row.added,
+                            Media.DATE_MODIFIED to row.modified,
+                            Media.SIZE to row.size,
                         )
                     addRow(columns.map { column -> values[column] })
                 }

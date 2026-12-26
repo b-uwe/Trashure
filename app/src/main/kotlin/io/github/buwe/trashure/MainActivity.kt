@@ -8,6 +8,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.buwe.trashure.photos.ActivityManagerAppDataReset
@@ -31,6 +32,7 @@ class MainActivity : ComponentActivity() {
                     askedStore =
                         SharedPreferencesAskedStore(application.getSharedPreferences(PREFERENCES, MODE_PRIVATE)),
                     ioDispatcher = Dispatchers.IO,
+                    savedState = createSavedStateHandle(),
                 )
             }
         }

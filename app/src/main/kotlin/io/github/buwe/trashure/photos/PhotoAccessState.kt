@@ -1,7 +1,5 @@
 package io.github.buwe.trashure.photos
 
-import android.net.Uri
-
 /** What the app knows about its access to the user's photos. */
 sealed interface PhotoAccessState {
     /** Not known yet: the first check after start is still running. */
@@ -24,6 +22,6 @@ sealed interface PhotoAccessState {
 
     /** Access to all or to selected photos, newest capture first. */
     data class Granted(
-        val photos: List<Uri>,
+        val photos: List<Photo>,
     ) : PhotoAccessState
 }

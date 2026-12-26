@@ -28,6 +28,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.core.app.ActivityOptionsCompat
+import androidx.lifecycle.SavedStateHandle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
@@ -37,6 +38,7 @@ import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PhotoLibraryUnavailableException
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photoPermissions
+import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -58,13 +60,14 @@ class PhotoAccessRouteTest {
 
     private val registry = FakeRegistry()
     private val store = MemoryAskedStore()
-    private val photos = List(PHOTOS) { Uri.parse("content://media/external/images/media/$it") }
+    private val photos = photos(PHOTOS)
     private var unavailable = false
     private val viewModel =
         PhotoAccessViewModel(
             { if (unavailable) throw PhotoLibraryUnavailableException() else photos },
             store,
             Dispatchers.Unconfined,
+            SavedStateHandle(),
         )
     private var resets = 0
 

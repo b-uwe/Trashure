@@ -30,6 +30,12 @@
     </plurals>
 
     <string name="round_close">Pause, zurück zum Start</string>
+    <string name="round_trash">Trash</string>
+    <string name="round_treasure">Treasure</string>
+    <string name="round_later">Später</string>
+    <string name="round_done_title">Runde geschafft</string>
+    <string name="round_done_text">Gelöscht wird nichts.</string>
+    <string name="round_done_button">Zurück zum Start</string>
     <!-- Quantity is the round size (the second number). -->
     <plurals name="round_progress">
         <item quantity="one">%1$d von %2$d</item>
