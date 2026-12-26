@@ -42,7 +42,7 @@ import java.util.concurrent.TimeUnit
 
 /**
  * Promises: a readable photo gets a preview; a photo that cannot be read yields no preview
- * instead of a crash, so its tile shows the broken state; a tile scrolled away stops its decoding.
+ * instead of a crash, so the round shows its empty frame; a photo no longer shown stops its decoding.
  *
  * Native graphics, because the legacy shadows cannot decode a real image file.
  */
