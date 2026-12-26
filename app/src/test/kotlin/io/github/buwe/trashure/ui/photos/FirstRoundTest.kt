@@ -28,6 +28,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -39,11 +40,11 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
-import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
 import io.github.buwe.trashure.photos.Decision
+import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photo
@@ -74,6 +75,8 @@ class FirstRoundTest {
 
     private val loader = RecordingLoader()
 
+    private val sortingStore = MemorySortingStore()
+
     private lateinit var viewModel: PhotoAccessViewModel
 
     private fun show(
@@ -81,7 +84,7 @@ class FirstRoundTest {
         fontScale: Float = 1f,
     ) {
         val library = photos(count)
-        viewModel = PhotoAccessViewModel({ library }, NoStore(), Dispatchers.Unconfined, SavedStateHandle())
+        viewModel = PhotoAccessViewModel({ library }, NoStore(), Dispatchers.Unconfined, sortingStore)
         viewModel.refresh(granted = true, rationale = false)
         rule.setContent {
             val density = LocalDensity.current
@@ -295,6 +298,65 @@ class FirstRoundTest {
         tap(R.string.round_done_button)
 
         rule.onNodeWithText(startButton(FEW)).assertExists()
+    }
+
+    private fun assertStorageFullShown() {
+        val title = rule.activity.getString(R.string.storage_full_title)
+        rule.onNode(isHeading() and hasText(title)).assertIsDisplayed()
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).assertExists()
+        rule.onNodeWithText(rule.activity.getString(R.string.storage_full_text)).assertIsDisplayed()
+        // "Try again" is the only way on: no photo, no decision buttons, no X, no start.
+        rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        button(R.string.storage_full_retry).assertIsDisplayed()
+        rule.onAllNodesWithTag(ROUND_PHOTO_TAG).assertCountEquals(0)
+    }
+
+    // Phone full (approved picture, rev 18): instead of the next photo the message with "Try again";
+    // once saving works, the next photo follows.
+    @Test
+    fun aDecisionThatCannotBeSavedShowsStorageFullUntilARetryWorks() {
+        show(FEW)
+        startRound()
+        sortingStore.full = true
+
+        tap(R.string.round_trash)
+
+        assertStorageFullShown()
+
+        sortingStore.full = false
+        button(R.string.storage_full_retry).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(ROUND_PHOTO_TAG).assertIsDisplayed()
+        assertEquals(photo(1).uri, loader.requested.last())
+        rule.onNodeWithText(progress(2)).assertExists()
+    }
+
+    // The same message when X cannot be saved: never the start screen as if the round were left.
+    @Test
+    fun closingARoundThatCannotBeSavedShowsStorageFull() {
+        show(FEW)
+        startRound()
+        sortingStore.full = true
+
+        rule.onNodeWithContentDescription(close()).performClick()
+        rule.waitForIdle()
+
+        assertStorageFullShown()
+        rule.onAllNodesWithText(startButton(FEW)).assertCountEquals(0)
+    }
+
+    // The same message when losing access cannot be saved: it comes before "no photos without access".
+    @Test
+    fun losingAccessWhenTheRoundCannotBeDroppedShowsStorageFull() {
+        show(FEW)
+        startRound()
+        sortingStore.full = true
+
+        rule.runOnUiThread { viewModel.refresh(granted = false, rationale = false) }
+        rule.waitForIdle()
+
+        assertStorageFullShown()
     }
 
     // Every button must be hit by the finger aiming at it and say what it does: on any width and with

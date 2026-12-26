@@ -36,6 +36,9 @@
     <string name="round_done_title">Runde geschafft</string>
     <string name="round_done_text">Gelöscht wird nichts.</string>
     <string name="round_done_button">Zurück zum Start</string>
+    <string name="storage_full_title">Speicher voll</string>
+    <string name="storage_full_text">Trashure kann deine Entscheidung nicht speichern. Mach auf dem Handy Platz, dann geht es weiter.</string>
+    <string name="storage_full_retry">Nochmal versuchen</string>
     <!-- Quantity is the round size (the second number). -->
     <plurals name="round_progress">
         <item quantity="one">%1$d von %2$d</item>

@@ -1,7 +1,6 @@
 package io.github.buwe.trashure.photos
 
 import android.net.Uri
-import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
@@ -14,23 +13,28 @@ import kotlinx.coroutines.withContext
 
 /**
  * Derives the access state from what Android reports plus [AskedStore], so after process death the
- * next [refresh] restores exactly the same state. The running [round] lives in [savedState], so it
- * survives process death and rotation, but not the user swiping the app away.
+ * next [refresh] restores exactly the same state. The running [round] and every decision live in
+ * [sortingStore], so they survive the app being swiped away, force-stopped or the phone restarted.
  */
 class PhotoAccessViewModel(
     private val photoLibrary: PhotoLibrary,
     private val askedStore: AskedStore,
     private val ioDispatcher: CoroutineDispatcher,
-    private val savedState: SavedStateHandle,
+    sortingStore: SortingStore,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
     val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
+
+    private val keeper = SortingKeeper(sortingStore, ioDispatcher, viewModelScope)
 
     /**
      * The running round, or null while the start screen is shown. Kept apart from the access state:
      * the refresh on every return to the app only reconciles it with the photos still visible.
      */
-    val round: StateFlow<Round?> = savedState.getStateFlow(ROUND_KEY, null)
+    val round: StateFlow<Round?> = keeper.round
+
+    /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
+    val storageFull: StateFlow<Boolean> = keeper.storageFull
 
     private var loadJob: Job? = null
 
@@ -73,7 +77,7 @@ class PhotoAccessViewModel(
                     try {
                         val photos = withContext(ioDispatcher) { photoLibrary.photos() }
                         // Before the list shows: a photo deleted or deselected meanwhile leaves the round.
-                        round.value?.let { setRound(it.continuedWith(photos)) }
+                        keeper.change { it.copy(round = it.round?.continuedWith(photos)) }.join()
                         PhotoAccessState.Granted(photos)
                     } catch (_: SecurityException) {
                         // Revoked while loading: show the "no access" screen; the next refresh corrects it.
@@ -88,7 +92,7 @@ class PhotoAccessViewModel(
     /** Starts the first round; without access or without photos there is nothing to sort. */
     fun startRound() {
         val photos = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
-        if (photos.isNotEmpty()) setRound(firstRound(photos))
+        if (photos.isNotEmpty()) keeper.change { it.copy(round = firstRound(photos)) }
     }
 
     /** Records [decision] for the photo [shown]; without a running round there is nothing to decide. */
@@ -96,18 +100,23 @@ class PhotoAccessViewModel(
         shown: Uri,
         decision: Decision,
     ) {
-        round.value?.let { setRound(it.decide(shown, decision)) }
+        keeper.change { it.decide(shown, decision) }
     }
 
-    fun leaveRound() = setRound(null)
+    /** Back to the start screen; the decisions of the round stay. */
+    fun leaveRound() {
+        keeper.change { it.copy(round = null) }
+    }
 
-    private fun setRound(round: Round?) {
-        savedState[ROUND_KEY] = round
+    /** "Nochmal versuchen": saves the step that failed. */
+    fun retrySave() {
+        keeper.retry()
     }
 
     private fun notGranted(rationale: Boolean): PhotoAccessState {
         // Without access the round's photos are gone; a new grant starts again at the start screen.
-        setRound(null)
+        // The decisions stay.
+        keeper.change { it.copy(round = null) }
         if (rationale) askedStore.sawRationale = true
         // A dismissed dialog leaves rationale false as well, so only a rationale seen
         // earlier proves that a missing one means "refused twice".
@@ -117,9 +126,5 @@ class PhotoAccessViewModel(
             askedStore.asked -> PhotoAccessState.Refused
             else -> PhotoAccessState.NotAsked
         }
-    }
-
-    private companion object {
-        const val ROUND_KEY = "round"
     }
 }

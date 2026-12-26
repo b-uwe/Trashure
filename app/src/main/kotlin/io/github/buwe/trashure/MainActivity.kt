@@ -8,11 +8,11 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
-import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import io.github.buwe.trashure.photos.ActivityManagerAppDataReset
 import io.github.buwe.trashure.photos.ContentResolverThumbnailLoader
+import io.github.buwe.trashure.photos.FileSortingStore
 import io.github.buwe.trashure.photos.MediaStorePhotoLibrary
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.SharedPreferencesAskedStore
@@ -32,7 +32,7 @@ class MainActivity : ComponentActivity() {
                     askedStore =
                         SharedPreferencesAskedStore(application.getSharedPreferences(PREFERENCES, MODE_PRIVATE)),
                     ioDispatcher = Dispatchers.IO,
-                    savedState = createSavedStateHandle(),
+                    sortingStore = FileSortingStore(application.filesDir.resolve(SORTING_FILE)),
                 )
             }
         }
@@ -62,5 +62,6 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val PREFERENCES = "photo_access"
+        const val SORTING_FILE = "sorting"
     }
 }

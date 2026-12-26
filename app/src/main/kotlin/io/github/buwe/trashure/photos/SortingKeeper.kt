@@ -1,0 +1,79 @@
+package io.github.buwe.trashure.photos
+
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
+
+/**
+ * Applies every change of the [Sorting] one after the other, saves it to [store] first and only then shows it:
+ * every [round] on screen is already on the device, and a step that could not be saved never looks done.
+ * Changes run in [scope], apart from any caller's job, so cancelling a caller never cuts a change short.
+ */
+internal class SortingKeeper(
+    private val store: SortingStore,
+    private val ioDispatcher: CoroutineDispatcher,
+    private val scope: CoroutineScope,
+) {
+    private val mutableRound = MutableStateFlow<Round?>(null)
+
+    /** The round as last saved, or null between rounds. */
+    val round: StateFlow<Round?> = mutableRound.asStateFlow()
+
+    private val mutableStorageFull = MutableStateFlow(false)
+
+    /** True while the last change could not be saved: it does not count until [retry] saves it. */
+    val storageFull: StateFlow<Boolean> = mutableStorageFull.asStateFlow()
+
+    /** Serializes the changes, so a double tap waits and the latest state is the saved one. */
+    private val lock = Mutex()
+
+    /** What [store] holds, or null until the first change reads it. Only touched under [lock]. */
+    private var sorting: Sorting? = null
+
+    /** The change that could not be saved; the identity while there is none. Only touched under [lock]. */
+    private var failedChange: (Sorting) -> Sorting = { it }
+
+    /**
+     * Applies [change] on top of a change that could not be saved yet, so nothing clears "storage full"
+     * before the failed step itself is saved.
+     */
+    fun change(change: (Sorting) -> Sorting): Job =
+        scope.launch {
+            applyLocked {
+                val pending = failedChange
+                ({ sorting -> change(pending(sorting)) })
+            }
+        }
+
+    /** "Nochmal versuchen": saves the change that failed, as it stands when its turn comes. */
+    fun retry(): Job = scope.launch { applyLocked { failedChange } }
+
+    private suspend fun applyLocked(pick: () -> (Sorting) -> Sorting) =
+        lock.withLock {
+            val change = pick()
+            // The first change reads the store; a round restored as finished means the start screen.
+            val before = sorting ?: withContext(ioDispatcher) { store.load() }.restored()
+            sorting = before
+            val after = change(before)
+            try {
+                if (after != before) withContext(ioDispatcher) { store.save(after) }
+            } catch (_: IOException) {
+                // Not saved, so not shown: the user sees "storage full" instead of the next step.
+                failedChange = change
+                mutableStorageFull.value = true
+                return@withLock
+            }
+            failedChange = { it }
+            mutableStorageFull.value = false
+            sorting = after
+            mutableRound.value = after.round
+        }
+}

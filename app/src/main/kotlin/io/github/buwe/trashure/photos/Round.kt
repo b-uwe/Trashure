@@ -1,8 +1,6 @@
 package io.github.buwe.trashure.photos
 
 import android.net.Uri
-import android.os.Parcelable
-import kotlinx.parcelize.Parcelize
 
 /** What the user decided for one photo of a round. */
 enum class Decision { TRASH, TREASURE, LATER }
@@ -11,11 +9,10 @@ enum class Decision { TRASH, TREASURE, LATER }
  * The photos of one sorting round, in the order they are shown, and the decisions made so far.
  * Photos are decided in order, so [decisions] always covers a leading part of [photos].
  */
-@Parcelize
 data class Round(
     val photos: List<Photo>,
     val decisions: Map<Uri, Decision> = emptyMap(),
-) : Parcelable {
+) {
     /** The photo to decide next, or null once the round is through. */
     val current: Photo?
         get() = photos.firstOrNull { it.uri !in decisions }
