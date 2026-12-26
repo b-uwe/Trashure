@@ -75,6 +75,8 @@ class PhotoAccessViewModel(
     }
 
     private fun notGranted(rationale: Boolean): PhotoAccessState {
+        // Without access the round's photos are gone; a new grant starts again at the start screen.
+        mutableRound.value = null
         if (rationale) askedStore.sawRationale = true
         // A dismissed dialog leaves rationale false as well, so only a rationale seen
         // earlier proves that a missing one means "refused twice".

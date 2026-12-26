@@ -81,7 +81,7 @@ class PhotoAccessViewModelTest {
             assertTrue(store.asked)
         }
 
-    // Android 11+: tapping outside the dialog is no refusal, but leaves rationale false.
+    // Tapping outside the dialog is no refusal, but leaves rationale false.
     @Test
     fun dismissedDialogShowsRefusedNotDenied() =
         runTest(dispatcher) {
@@ -273,6 +273,44 @@ class PhotoAccessViewModelTest {
             assertEquals(round, vm.round.value)
         }
 
+    // A round from before a revoke must not reappear after a new grant: the user starts fresh at the start screen.
+    @Test
+    fun regrantAfterRevokeStartsWithoutTheOldRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+
+            vm.refresh(granted = false, rationale = false)
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+        }
+
+    // The same when the revoke only shows while loading the photos.
+    @Test
+    fun regrantAfterRevokeDuringLoadStartsWithoutTheOldRound() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            photos.revoked = true
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            photos.revoked = false
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            assertNull(vm.round.value)
+        }
+
+    private fun roundRunning(): PhotoAccessViewModel {
+        val vm = viewModel()
+        vm.refresh(granted = true, rationale = false)
+        dispatcher.scheduler.advanceUntilIdle()
+        vm.startRound()
+        checkNotNull(vm.round.value)
+        return vm
+    }
+
     // Access revoked between the check and the query: no crash, the normal "not allowed" path instead.
     private fun revokedDuringLoad(): PhotoAccessState {
         val vm = PhotoAccessViewModel({ throw SecurityException("revoked") }, store, dispatcher)
@@ -307,7 +345,9 @@ private fun photos(count: Int) = List(count) { Uri.parse("content://media/extern
 private class FakePhotoLibrary(
     var photos: List<Uri>,
 ) : PhotoLibrary {
-    override fun photos(): List<Uri> = photos
+    var revoked = false
+
+    override fun photos(): List<Uri> = if (revoked) throw SecurityException("revoked") else photos
 }
 
 private class FakeAskedStore : AskedStore {
