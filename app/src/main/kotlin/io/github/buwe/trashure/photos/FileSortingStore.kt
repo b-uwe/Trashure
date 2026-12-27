@@ -12,8 +12,10 @@ import java.io.IOException
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
  * Format: the first line is [VERSION]. A [ROUND] line follows if a round is in progress, then one [PHOTO]
- * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft") and one [DECIDED]
- * record per decision, each "kind uri decision date size", separated by tabs.
+ * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one [CARRIED] record
+ * per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one [ASKED] record
+ * per photo of an open bin dialog and one [DECIDED] record per decision, each "kind uri decision date size",
+ * separated by tabs; an [ASKED] record holds placeholders for decision, date and size, read back as none.
  * MediaStore URIs hold no tab or line break.
  */
 class FileSortingStore(
@@ -51,11 +53,16 @@ class FileSortingStore(
             val photo: Photo,
             val decision: Decision?,
             val takenBack: Boolean,
+            val carried: Boolean,
         ) : Record
 
         class Kept(
             val uri: Uri,
             val decided: Decided,
+        ) : Record
+
+        class Asked(
+            val uri: Uri,
         ) : Record
     }
 
@@ -65,7 +72,10 @@ class FileSortingStore(
         const val ROUND = "round"
         const val PHOTO = "photo"
         const val TAKEN_BACK = "taken-back"
+        const val CARRIED = "carried"
+        const val CARRIED_TAKEN_BACK = "carried-taken-back"
         const val DECIDED = "decided"
+        const val ASKED = "asked"
         const val UNDECIDED = "-"
         const val SEPARATOR = "\t"
         const val FIELDS = 5
@@ -80,11 +90,16 @@ class FileSortingStore(
                 add(VERSION)
                 sorting.round?.let { round ->
                     add(ROUND)
+                    round.carried.forEach {
+                        val kind = if (it.uri in round.takenBack) CARRIED_TAKEN_BACK else CARRIED
+                        add(record(kind, it, round.decisions[it.uri]))
+                    }
                     round.photos.forEach {
                         val kind = if (it.uri in round.takenBack) TAKEN_BACK else PHOTO
                         add(record(kind, it, round.decisions[it.uri]))
                     }
                 }
+                sorting.asked.forEach { add(record(ASKED, Photo(it, 0, 0), null)) }
                 sorting.decided.forEach { (uri, decided) ->
                     add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
                 }
@@ -110,17 +125,20 @@ class FileSortingStore(
             val inRound = records.filterIsInstance<Record.InRound>()
             val round =
                 Round(
-                    photos = inRound.map { it.photo },
+                    photos = inRound.filterNot { it.carried }.map { it.photo },
                     decisions =
                         inRound
                             .mapNotNull { record ->
                                 record.decision?.let { record.photo.uri to it }
                             }.toMap(),
                     takenBack = inRound.filter { it.takenBack }.mapTo(HashSet()) { it.photo.uri },
+                    carried = inRound.filter { it.carried }.map { it.photo },
                 )
             return Sorting(
                 round = round.takeIf { hasRound },
                 decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided },
+                // A file from before the bin dialog was kept has no such record: nothing asked.
+                asked = records.filterIsInstance<Record.Asked>().map { it.uri },
             )
         }
 
@@ -132,8 +150,11 @@ class FileSortingStore(
             val decision = fields[DECISION_FIELD].takeUnless { it == UNDECIDED }?.let(Decision::valueOf)
             val photo = Photo(fields[URI_FIELD].toUri(), fields[DATE_FIELD].toLong(), fields[SIZE_FIELD].toLong())
             return when (fields[KIND_FIELD]) {
-                PHOTO -> Record.InRound(photo, decision, takenBack = false)
-                TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true)
+                PHOTO -> Record.InRound(photo, decision, takenBack = false, carried = false)
+                TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true, carried = false)
+                CARRIED -> Record.InRound(photo, decision, takenBack = false, carried = true)
+                CARRIED_TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true, carried = true)
+                ASKED -> Record.Asked(photo.uri)
                 DECIDED -> Record.Kept(photo.uri, Decided(requireNotNull(decision), photo.dateModified, photo.size))
                 else -> throw IllegalArgumentException("Unknown record")
             }

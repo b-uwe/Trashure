@@ -287,13 +287,14 @@ class FirstRoundTest {
     }
 
     // After the last photo the round ends on its own screen, deletes nothing, and leads back to the start.
+    // Später keeps the photos open, so the start offers them again.
     @Test
     fun theLastDecisionEndsTheRoundAndLeadsBackToTheStart() {
         show(FEW)
         rule.onNodeWithText(startButton(FEW)).performClick()
         rule.waitForIdle()
 
-        repeat(FEW) { tap(R.string.round_treasure) }
+        repeat(FEW) { tap(R.string.round_later) }
         rule.onNode(isHeading() and hasText(rule.activity.getString(R.string.round_done_title))).assertExists()
         rule.onAllNodesWithTag(ROUND_PHOTO_TAG).assertCountEquals(0)
 

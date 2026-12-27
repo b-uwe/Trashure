@@ -40,4 +40,9 @@
     <!-- A tile taken back to Später stays visible but steps back behind the Trash tiles. -->
     <item name="done_tile_later_alpha" format="float" type="dimen">0.38</item>
     <integer name="done_tile_columns">3</integer>
+    <!-- "Alles sortiert": the chest fills three quarters of the width, as on the PR 7 target image. -->
+    <item name="all_sorted_art_width_fraction" format="float" type="dimen">0.76</item>
+    <dimen name="all_sorted_spacing">8dp</dimen>
+    <!-- One empty line between the praise and what is left to do. -->
+    <dimen name="all_sorted_paragraph_gap">16dp</dimen>
 </resources>

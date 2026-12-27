@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- "Alles sortiert": the treasure chest with confetti, from the PR 7 target image. Decorative. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="120dp"
+    android:height="95dp"
+    android:viewportWidth="240"
+    android:viewportHeight="190">
+    <!-- Confetti -->
+    <path
+        android:pathData="M28,40l10,14"
+        android:strokeColor="@color/trashure_trash"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M212,36l-12,14"
+        android:strokeColor="@color/all_sorted_violet"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M60,14l4,16"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M182,12l-5,16"
+        android:strokeColor="@color/trashure_trash"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M18,96l15,-3"
+        android:strokeColor="@color/all_sorted_violet"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M224,92l-15,-2"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M120,4v14"
+        android:strokeColor="@color/all_sorted_violet"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="@color/trashure_on_treasure_container"
+        android:pathData="M40,76a4,4 0,1 0,8,0a4,4 0,1 0,-8,0zM194,72a4,4 0,1 0,8,0a4,4 0,1 0,-8,0zM88.5,22a3.5,3.5 0,1 0,7,0a3.5,3.5 0,1 0,-7,0z" />
+    <path
+        android:fillColor="@color/trashure_trash"
+        android:pathData="M146.5,24a3.5,3.5 0,1 0,7,0a3.5,3.5 0,1 0,-7,0zM26.5,128a3.5,3.5 0,1 0,7,0a3.5,3.5 0,1 0,-7,0z" />
+    <path
+        android:fillColor="@color/all_sorted_violet"
+        android:pathData="M208.5,126a3.5,3.5 0,1 0,7,0a3.5,3.5 0,1 0,-7,0zM71,48a3,3 0,1 0,6,0a3,3 0,1 0,-6,0zM167,50a3,3 0,1 0,6,0a3,3 0,1 0,-6,0z" />
+    <path
+        android:fillColor="@color/trashure_on_treasure_container"
+        android:pathData="M120,34l5,12 12,5 -12,5 -5,12 -5,-12 -12,-5 12,-5z" />
+    <!-- Chest: open lid, body, lock -->
+    <path
+        android:fillColor="@color/all_sorted_lid"
+        android:pathData="M62,96c0,-24 18,-36 58,-36s58,12 58,36z" />
+    <path
+        android:pathData="M62,96c0,-24 18,-36 58,-36s58,12 58,36z"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="4" />
+    <path
+        android:pathData="M84,64v32M156,64v32"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="4" />
+    <path
+        android:fillColor="@color/trashure_on_treasure_container"
+        android:pathData="M70,96h100l-6,-14H76z" />
+    <path
+        android:fillColor="@color/trashure_treasure_container"
+        android:pathData="M66,96h108a10,10 0,0 1,10,10v50a10,10 0,0 1,-10,10h-108a10,10 0,0 1,-10,-10v-50a10,10 0,0 1,10,-10z" />
+    <path
+        android:pathData="M66,96h108a10,10 0,0 1,10,10v50a10,10 0,0 1,-10,10h-108a10,10 0,0 1,-10,-10v-50a10,10 0,0 1,10,-10z"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="4" />
+    <path
+        android:pathData="M84,96v70M156,96v70"
+        android:strokeColor="@color/trashure_on_treasure_container"
+        android:strokeWidth="4" />
+    <path
+        android:fillColor="@color/trashure_on_treasure_container"
+        android:pathData="M114,100h12a6,6 0,0 1,6,6v18a6,6 0,0 1,-6,6h-12a6,6 0,0 1,-6,-6v-18a6,6 0,0 1,6,-6z" />
+    <path
+        android:fillColor="@color/trashure_treasure_container"
+        android:pathData="M115.5,112a4.5,4.5 0,1 0,9,0a4.5,4.5 0,1 0,-9,0zM118,112h4v10h-4z" />
+</vector>

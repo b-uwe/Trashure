@@ -6,6 +6,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -27,6 +30,14 @@ class TrashRequests internal constructor(
     /** Android's dialogs to launch, each exactly once. */
     val dialogs: Flow<IntentSender> = pending.receiveAsFlow()
 
+    private val binnedCount = MutableStateFlow<Int?>(null)
+
+    /**
+     * After "Zulassen": how many of the photos asked for really left the library, never 0; null once [binnedShown].
+     * A state, not an event, so a hint cut off by turning the phone is shown again.
+     */
+    val binned: StateFlow<Int?> = binnedCount.asStateFlow()
+
     private var requestJob: Job? = null
 
     /**
@@ -39,27 +50,46 @@ class TrashRequests internal constructor(
         if (requestJob?.isActive == true) return
         requestJob =
             scope.launch {
-                val visible = withContext(ioDispatcher) { freshPhotos() }
+                val visible = withContext(ioDispatcher) { freshPhotos() }.orEmpty()
                 // Waits for a tile tap still being saved; nothing at all while one could not be saved.
                 val round = keeper.settledRound()?.takeIf { it.current == null }
                 val uris = round?.trashable(visible).orEmpty().map { it.uri }
-                if (uris.isNotEmpty()) pending.send(withContext(ioDispatcher) { photoTrash.request(uris) })
+                if (uris.isEmpty()) return@launch
+                // Saved before the dialog opens, as Android may end the app while it is open; not saved, not asked.
+                if (!keeper.ask(uris)) return@launch
+                pending.send(withContext(ioDispatcher) { photoTrash.request(uris) })
             }
     }
 
-    /** What MediaStore lists right now; without a fresh list nothing counts as checked, so nothing is asked for. */
-    private fun freshPhotos(): List<Photo> =
+    /** What MediaStore lists right now, or null without a fresh list: then nothing counts as checked. */
+    private fun freshPhotos(): List<Photo>? =
         try {
             photoLibrary.photos()
         } catch (_: SecurityException) {
             // Access lost: the next refresh shows "no access".
-            emptyList()
+            null
         } catch (_: PhotoLibraryUnavailableException) {
-            emptyList()
+            null
         }
 
-    /** Android's answer: [allowed] ends the round, a refusal leaves "Runde geschafft" as it was. */
+    /** The hint for [binned] has run its course, timed out or swiped away: it is not shown again. */
+    fun binnedShown() {
+        binnedCount.value = null
+    }
+
+    /**
+     * Android's answer, also after the app was ended while the dialog was open: [allowed] ends the round and
+     * counts the photos really gone, a refusal leaves "Runde geschafft" as it was. Only an answer counts, never
+     * loading; without a fresh list nothing is counted, so no hint claims too much.
+     */
     fun result(allowed: Boolean) {
-        if (allowed) keeper.endRound()
+        scope.launch {
+            val gone = keeper.answer(allowed)
+            if (!allowed) return@launch
+            val visible = withContext(ioDispatcher) { freshPhotos() } ?: return@launch
+            val stillThere = visible.mapTo(HashSet()) { it.uri }
+            val count = gone.count { it !in stillThere }
+            if (count > 0) binnedCount.value = count
+        }
     }
 }

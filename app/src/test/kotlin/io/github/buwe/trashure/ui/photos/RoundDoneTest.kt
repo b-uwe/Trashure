@@ -18,8 +18,11 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,15 +30,19 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.core.app.ActivityOptionsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AskedStore
+import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
+import io.github.buwe.trashure.photos.Round
+import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
@@ -64,12 +71,18 @@ class RoundDoneTest {
 
     private val photoTrash = RecordingPhotoTrash()
 
+    /** Shows the screen; can drop and restore its state, as turning the phone does. */
+    private val restoration by lazy { StateRestorationTester(rule) }
+
     /** What MediaStore lists right now; null until [finish] fills it. */
     private var library: List<Photo>? = null
     private lateinit var viewModel: PhotoAccessViewModel
 
     /** How the user answers Android's dialog. */
     private var answer = Activity.RESULT_OK
+
+    /** What Android really moves to the bin on "Zulassen"; it leaves [library] before the answer. */
+    private var binnedByAndroid: List<Photo> = emptyList()
 
     /** Stands in for Android's dialog: every launch is answered at once with [answer]. */
     private val dialog =
@@ -82,6 +95,7 @@ class RoundDoneTest {
                         input: I,
                         options: ActivityOptionsCompat?,
                     ) {
+                        library = library?.minus(binnedByAndroid.toSet())
                         dispatchResult(requestCode, answer, null)
                     }
                 }
@@ -89,28 +103,31 @@ class RoundDoneTest {
 
     /** Opens a round of as many photos as [decisions], sorts them in order and waits on "Runde geschafft". */
     private fun finish(vararg decisions: Decision) {
-        library = photos(decisions.size)
-        viewModel =
-            PhotoAccessViewModel(
-                { checkNotNull(library) },
-                NeverAsked(),
-                Dispatchers.Unconfined,
-                MemorySortingStore(),
-                photoTrash,
-            )
-        viewModel.refresh(granted = true, rationale = false)
-        rule.setContent {
-            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dialog) {
-                PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = BlankLoader)
-            }
-        }
-        rule.waitForIdle()
+        show(photos(decisions.size))
         rule.onNodeWithText(count(R.plurals.first_start_button, decisions.size)).performClick()
         rule.waitForIdle()
         for (decision in decisions) {
             rule.onNodeWithText(text(buttonOf(decision))).performClick()
             rule.waitForIdle()
         }
+    }
+
+    /** Shows the app on [photos] with what [store] saved, its thumbnails coming from [loader]. */
+    private fun show(
+        photos: List<Photo>,
+        store: MemorySortingStore = MemorySortingStore(),
+        loader: ThumbnailLoader = BlankLoader,
+    ) {
+        library = photos
+        viewModel =
+            PhotoAccessViewModel({ checkNotNull(library) }, NeverAsked(), Dispatchers.Unconfined, store, photoTrash)
+        viewModel.refresh(granted = true, rationale = false)
+        restoration.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides dialog) {
+                PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = loader)
+            }
+        }
+        rule.waitForIdle()
     }
 
     private fun buttonOf(decision: Decision) =
@@ -175,7 +192,8 @@ class RoundDoneTest {
         assertNumbers(trash = 2, treasure = 1, later = 1, 0, 2)
     }
 
-    // Every Trash photo and nothing else has a tile, marked as Trash and read out by TalkBack.
+    // Every Trash photo and nothing else has a tile, marked as Trash and read out by TalkBack by its place
+    // among the tiles, not in the round: the Treasure photo between them does not count.
     @Test
     fun eachTrashPhotoHasATile() {
         finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
@@ -186,7 +204,8 @@ class RoundDoneTest {
             val tile = tiles()[i]
             tile.assertIsDisplayed().assertIsOn()
             val description = tile.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
-            assertTrue(description.orEmpty().any(String::isNotBlank))
+            val place = rule.activity.resources.getQuantityString(R.plurals.round_photo_description, 2, i + 1, 2)
+            assertEquals(listOf(place), description)
         }
         badges().assertCountEquals(0)
         assertBinButton(2)
@@ -259,16 +278,85 @@ class RoundDoneTest {
         assertNumbers(trash = 1, treasure = 1, later = 0, 0)
     }
 
-    // "Zulassen": Android was asked for exactly the Trash photos, then the start shows again.
+    // "Zulassen": Android was asked for exactly the Trash photos, then the start offers the Später photo.
     @Test
     fun allowingTheBinLeadsBackToTheStart() {
-        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
 
         tapBin()
 
         assertEquals(listOf(listOf(photo(0).uri, photo(2).uri)), photoTrash.requests)
         tiles().assertCountEquals(0)
-        rule.onNodeWithText(count(R.plurals.first_start_button, 3)).assertIsDisplayed()
+        rule.onNodeWithText(count(R.plurals.first_start_button, 1)).assertIsDisplayed()
+    }
+
+    // Promise 12: back on the start, the hint names the photos really gone to the bin.
+    @Test
+    fun allowingShowsTheHintWithThePhotosReallyGone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0))
+
+        tapBin()
+
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 1)).assertIsDisplayed()
+    }
+
+    // Promises 24 and 25: all sorted, back on the start: the chest instead of a round to sort, the Trash
+    // left is named, and its button leads to "Runde geschafft" with exactly those tiles.
+    @Test
+    fun allSortedTheStartLeadsToTheTrashLeft() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        rule.onNodeWithText(text(R.string.round_done_button)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.all_sorted_title)).assertIsDisplayed()
+        rule.onNodeWithText(count(R.plurals.all_sorted_trash_text, 2)).assertIsDisplayed()
+        // The only way on is the Trash button: no "n Fotos sortieren".
+        rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        rule.onNode(hasClickAction() and hasText(count(R.plurals.all_sorted_trash_button, 2))).performClick()
+        rule.waitForIdle()
+
+        tiles().assertCountEquals(2)
+        assertBinButton(2)
+    }
+
+    // Promise 24: all sorted and no Trash left: the chest, and nothing to tap.
+    @Test
+    fun allSortedWithoutTrashTheStartHasNoButton() {
+        finish(Decision.TREASURE, Decision.TREASURE)
+        rule.onNodeWithText(text(R.string.round_done_button)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.all_sorted_title)).assertIsDisplayed()
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
+    // Promise 12: turning the phone while the hint shows keeps it; it must not vanish unread.
+    @Test
+    fun theHintSurvivesTurningThePhone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0), photo(2))
+        tapBin()
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 2)).assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 2)).assertIsDisplayed()
+    }
+
+    // Promise 12: a hint shown to its end is done; turning the phone afterwards does not bring it back.
+    @Test
+    fun aHintThatRanOutStaysGoneAfterTurningThePhone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0))
+        tapBin()
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 1)).assertIsDisplayed()
+
+        rule.mainClock.advanceTimeBy(HINT_RAN_OUT_MILLIS)
+        rule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onAllNodesWithText(count(R.plurals.start_binned_hint, 1)).assertCountEquals(0)
     }
 
     // "Ablehnen": "Runde geschafft" stays as it was, and the button asks Android again.
@@ -284,6 +372,88 @@ class RoundDoneTest {
         tapBin()
         assertEquals(2, photoTrash.requests.size)
     }
+
+    // Trash carried over many rounds: the screen loads only the thumbnails it shows, the rest when scrolled
+    // to, and the bin still takes every Trash photo.
+    @Test
+    fun manyTrashPhotosLoadOnlyWhatShowsButTheBinTakesAll() {
+        val all = photos(MANY)
+        val loader = CountingLoader()
+
+        showManyDone(all, loader)
+
+        assertTrue(loader.loaded.size < MANY)
+        assertBinButton(MANY)
+        scrollToLastTile()
+        assertTrue(all.last().uri in loader.loaded)
+        tapBin()
+        // Android gets every Trash photo once; the order is not the user's concern.
+        assertEquals(1, photoTrash.requests.size)
+        assertEquals(all.map { it.uri }.toSet(), photoTrash.requests.single().toSet())
+        assertEquals(MANY, photoTrash.requests.single().size)
+    }
+
+    // Turning the phone keeps the place in a long list and a Später tap made down there.
+    @Test
+    fun turningThePhoneKeepsThePlaceAndTheLaterTap() {
+        showManyDone(photos(MANY))
+        scrollToLastTile()
+        lastTile().performClick()
+        rule.waitForIdle()
+
+        restoration.emulateSavedInstanceStateRestore()
+        rule.waitForIdle()
+
+        lastTile().assertIsDisplayed()
+        badges().assertCountEquals(1)
+        assertBinButton(MANY - 1)
+    }
+
+    /** "Runde geschafft" with all of [all] as Trash: the first [ROUND_SIZE] sorted in this round, the rest carried. */
+    private fun showManyDone(
+        all: List<Photo>,
+        loader: ThumbnailLoader = BlankLoader,
+    ) {
+        val store = MemorySortingStore()
+        store.sorting =
+            Sorting(
+                round =
+                    Round(
+                        all.take(ROUND_SIZE),
+                        all.associate { it.uri to Decision.TRASH },
+                        carried = all.drop(ROUND_SIZE),
+                    ),
+                decided = all.associate { it.uri to Decided(Decision.TRASH, it.dateModified, it.size) },
+            )
+        show(all, store, loader)
+    }
+
+    private val lastTileMatcher
+        get() =
+            hasTestTag(DONE_TILE_TAG) and
+                hasContentDescription(
+                    rule.activity.resources.getQuantityString(R.plurals.round_photo_description, MANY, MANY, MANY),
+                )
+
+    private fun lastTile() = rule.onNode(lastTileMatcher)
+
+    private fun scrollToLastTile() {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(lastTileMatcher)
+        rule.waitForIdle()
+    }
+}
+
+/** Hands out blank thumbnails and notes which photos were asked for. */
+private class CountingLoader : ThumbnailLoader {
+    val loaded = mutableSetOf<Uri>()
+
+    override suspend fun load(
+        uri: Uri,
+        sizePx: Int,
+    ): Bitmap? {
+        loaded += uri
+        return BlankLoader.load(uri, sizePx)
+    }
 }
 
 private object BlankLoader : ThumbnailLoader {
@@ -297,3 +467,12 @@ private class NeverAsked : AskedStore {
     override var asked = false
     override var sawRationale = false
 }
+
+/** Far more Trash photos than one screen shows, as after many rounds. */
+private const val MANY = 300
+
+/** Photos of the round itself; the rest came over from earlier rounds. */
+private const val ROUND_SIZE = 10
+
+/** Longer than a short Snackbar shows (4 s), with room for an accessibility stretch. */
+private const val HINT_RAN_OUT_MILLIS = 10_000L

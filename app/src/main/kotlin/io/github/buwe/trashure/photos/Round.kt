@@ -9,19 +9,26 @@ enum class Decision { TRASH, TREASURE, LATER }
  * The photos of one sorting round, in the order they are shown, and the decisions made so far.
  * Photos are decided in order, so [decisions] always covers a leading part of [photos].
  * [takenBack] holds the Trash photos turned into Später on "Runde geschafft": they keep their tile.
+ * [carried] holds the Trash photos of earlier rounds not yet in the bin: never decided again, they wait on
+ * "Runde geschafft" with their decision in [decisions].
  */
 data class Round(
     val photos: List<Photo>,
     val decisions: Map<Uri, Decision> = emptyMap(),
     val takenBack: Set<Uri> = emptySet(),
+    val carried: List<Photo> = emptyList(),
 ) {
+    /** Every photo that can get a tile on "Runde geschafft": the carried ones, then the round's own. */
+    val onBoard: List<Photo>
+        get() = carried + photos
+
     /** The photo to decide next, or null once the round is through. */
     val current: Photo?
         get() = photos.firstOrNull { it.uri !in decisions }
 
     /** "x" of "x of n": the photo shown, n once the round is through, 0 for a round without photos. */
     val position: Int
-        get() = minOf(decisions.size + 1, photos.size)
+        get() = minOf(photos.count { it.uri in decisions } + 1, photos.size)
 
     /**
      * Records [decision] for [current] and moves on, but only if [shown] is still that photo: a second tap
@@ -41,7 +48,7 @@ data class Round(
      */
     fun tilesIn(visible: List<Photo>): List<Photo> {
         val unchanged = visible.toHashSet()
-        return photos.filter { (decisions[it.uri] == Decision.TRASH || it.uri in takenBack) && it in unchanged }
+        return onBoard.filter { (decisions[it.uri] == Decision.TRASH || it.uri in takenBack) && it in unchanged }
     }
 
     /**
@@ -50,7 +57,7 @@ data class Round(
      */
     fun trashable(visible: List<Photo>): List<Photo> {
         val unchanged = visible.toHashSet()
-        return photos.filter { decisions[it.uri] == Decision.TRASH && it in unchanged }
+        return onBoard.filter { decisions[it.uri] == Decision.TRASH && it in unchanged }
     }
 
     /** Bytes the [trashable] photos take up: what the bin would free. */
@@ -109,12 +116,35 @@ data class Round(
             photos = photos.filter { it.uri in visibleUris },
             decisions = decisions.filterKeys { it in visibleUris },
             takenBack = takenBack.filterTo(HashSet()) { it in visibleUris },
+            carried = carried.filter { it.uri in visibleUris },
         )
     }
 }
 
-/** How many photos the first round holds: few enough to learn the gestures without fatigue. */
-const val FIRST_ROUND_SIZE = 10
+/** How many photos a round holds: few enough to decide without fatigue. */
+const val ROUND_SIZE = 10
 
-/** The first round starts with the newest photos, as the library already delivers them newest first. */
-fun firstRound(photos: List<Photo>): Round = Round(photos.take(FIRST_ROUND_SIZE))
+/**
+ * The next round: the [ROUND_SIZE] newest photos not decided as Trash or Treasure, as the library already
+ * delivers them newest first, so Später comes back. A photo edited since its decision was not the one judged
+ * and counts as new. The Trash photos not yet in the bin are [Round.carried].
+ */
+fun nextRound(
+    photos: List<Photo>,
+    decided: Map<Uri, Decided>,
+): Round {
+    val (settled, open) = photos.partition { decided.stillJudged(it) in SETTLED }
+    val carried = settled.filter { decided.stillJudged(it) == Decision.TRASH }
+    return Round(
+        photos = open.take(ROUND_SIZE),
+        decisions = carried.associate { it.uri to Decision.TRASH },
+        carried = carried,
+    )
+}
+
+/** The decisions that close a photo for good; Später stays open. */
+private val SETTLED = setOf(Decision.TRASH, Decision.TREASURE)
+
+/** The decision made for [photo], or null if there is none or the photo was edited since. */
+private fun Map<Uri, Decided>.stillJudged(photo: Photo): Decision? =
+    get(photo.uri)?.takeIf { it.dateModified == photo.dateModified && it.size == photo.size }?.decision

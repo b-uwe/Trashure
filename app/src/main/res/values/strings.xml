@@ -23,6 +23,27 @@
         <item quantity="one">Zuerst nur das neueste Foto. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
         <item quantity="other">Zuerst nur die %d neuesten Fotos. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
     </plurals>
+    <string name="next_start_title">Weiter geht\'s</string>
+    <plurals name="next_start_text">
+        <item quantity="one">Das nächste Foto, über das du noch nicht entschieden hast. Später-Fotos sind wieder dabei.</item>
+        <item quantity="other">Die nächsten %d Fotos, über die du noch nicht entschieden hast. Später-Fotos sind wieder dabei.</item>
+    </plurals>
+    <plurals name="start_binned_hint">
+        <item quantity="one">%d Foto im Papierkorb. 30 Tage wiederherstellbar.</item>
+        <item quantity="other">%d Fotos im Papierkorb. 30 Tage wiederherstellbar.</item>
+    </plurals>
+    <string name="all_sorted_title">Glückwunsch!</string>
+    <string name="all_sorted_subtitle">Du hast alles sortiert.</string>
+    <string name="all_sorted_text">Über jedes einzelne Foto ist entschieden. Stark!</string>
+    <plurals name="all_sorted_trash_text">
+        <item quantity="one">Nur noch %d Trash-Foto wartet auf den Papierkorb.</item>
+        <item quantity="other">Nur noch %d Trash-Fotos warten auf den Papierkorb.</item>
+    </plurals>
+    <string name="all_sorted_new_text">Neue Fotos erscheinen hier, sobald du welche aufnimmst.</string>
+    <plurals name="all_sorted_trash_button">
+        <item quantity="one">%d Trash-Foto ansehen</item>
+        <item quantity="other">%d Trash-Fotos ansehen</item>
+    </plurals>
     <string name="first_start_no_photos">Noch keine Fotos gefunden.</string>
     <plurals name="first_start_button">
         <item quantity="one">%d Foto sortieren</item>

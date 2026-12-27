@@ -1,5 +1,6 @@
 package io.github.buwe.trashure.photos
 
+import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +27,11 @@ internal class SortingKeeper(
 
     /** The round as last saved, or null between rounds. */
     val round: StateFlow<Round?> = mutableRound.asStateFlow()
+
+    private val mutableDecided = MutableStateFlow<Map<Uri, Decided>>(emptyMap())
+
+    /** Every decision as last saved, empty until the store is read: what the next round leaves out. */
+    val decided: StateFlow<Map<Uri, Decided>> = mutableDecided.asStateFlow()
 
     private val mutableStorageFull = MutableStateFlow(false)
 
@@ -62,6 +68,28 @@ internal class SortingKeeper(
     /** Back to the start screen; every decision of the round stays. */
     fun endRound(): Job = change { it.copy(round = null) }
 
+    /**
+     * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
+     * False if they could not be saved: then "storage full" shows, and the dialog must not open.
+     */
+    suspend fun ask(uris: List<Uri>): Boolean {
+        change { it.copy(asked = uris) }.join()
+        return !mutableStorageFull.value
+    }
+
+    /**
+     * Android's answer to the bin dialog: [allowed] ends the round, a refusal leaves it. Either way the photos
+     * asked for are forgotten, so no later answer counts them again; returns them as they were.
+     */
+    suspend fun answer(allowed: Boolean): List<Uri> {
+        var asked = emptyList<Uri>()
+        change { sorting ->
+            asked = sorting.asked
+            sorting.copy(round = sorting.round.takeUnless { allowed }, asked = emptyList())
+        }.join()
+        return asked
+    }
+
     /** "Nochmal versuchen": saves the change that failed, as it stands when its turn comes. */
     fun retry(): Job = scope.launch { applyLocked { failedChange } }
 
@@ -84,5 +112,6 @@ internal class SortingKeeper(
             mutableStorageFull.value = false
             sorting = after
             mutableRound.value = after.round
+            mutableDecided.value = after.decided
         }
 }

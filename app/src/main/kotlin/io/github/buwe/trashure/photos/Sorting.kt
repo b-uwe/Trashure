@@ -13,12 +13,14 @@ data class Decided(
 )
 
 /**
- * Everything the app keeps on the device: the [round] in progress (or null between rounds), and every
- * decision ever made in [decided], which outlives its round.
+ * Everything the app keeps on the device: the [round] in progress (or null between rounds), every decision ever
+ * made in [decided], which outlives its round, and the photos [asked] for in Android's bin dialog until it answers,
+ * so the answer still counts them when the app was ended meanwhile.
  */
 data class Sorting(
     val round: Round?,
     val decided: Map<Uri, Decided>,
+    val asked: List<Uri> = emptyList(),
 ) {
     /** Records [decision] for the photo [shown] in the round and among all decisions, as [Round.decide] allows. */
     fun decide(
@@ -26,7 +28,7 @@ data class Sorting(
         decision: Decision,
     ): Sorting {
         val photo = round?.current?.takeIf { it.uri == shown } ?: return this
-        return Sorting(
+        return copy(
             round = round.decide(shown, decision),
             decided = decided + (photo.uri to Decided(decision, photo.dateModified, photo.size)),
         )
@@ -36,9 +38,9 @@ data class Sorting(
     fun toggleLater(tile: Uri): Sorting {
         val toggled = round?.toggleLater(tile)
         if (toggled == null || toggled == round) return this
-        val photo = toggled.photos.first { it.uri == tile }
+        val photo = toggled.onBoard.first { it.uri == tile }
         val decision = toggled.decisions.getValue(tile)
-        return Sorting(
+        return copy(
             round = toggled,
             decided = decided + (tile to Decided(decision, photo.dateModified, photo.size)),
         )

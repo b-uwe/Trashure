@@ -76,6 +76,37 @@ class FileSortingStoreTest {
         assertEquals(tapped, store().load())
     }
 
+    // Promises 10 and 23: Trash of earlier rounds waits on the board; after a restart the same tiles, a
+    // carried one taken back still Später.
+    @Test
+    fun trashOfEarlierRoundsComesBackOnTheBoardAfterARestart() {
+        val done =
+            Round(
+                photos = listOf(photo(2)),
+                decisions =
+                    mapOf(
+                        photo(0).uri to Decision.TRASH,
+                        photo(1).uri to Decision.LATER,
+                        photo(2).uri to Decision.TRASH,
+                    ),
+                takenBack = setOf(photo(1).uri),
+                carried = listOf(photo(0), photo(1)),
+            )
+        val withCarried = sorting.copy(round = done)
+        store().save(withCarried)
+
+        assertEquals(withCarried, store().load())
+    }
+
+    // Promise 12: the photos Android was asked for outlive a restart, so the hint can still count them.
+    @Test
+    fun thePhotosAskedForComeBackAfterARestart() {
+        val asking = sorting.copy(asked = listOf(photo(0).uri, photo(2).uri))
+        store().save(asking)
+
+        assertEquals(asking, store().load())
+    }
+
     // Nothing of an earlier state may linger: a photo no longer listed must not come back as decided.
     @Test
     fun aLaterSaveReplacesTheEarlierOne() {
