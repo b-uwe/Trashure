@@ -98,6 +98,15 @@ class FileSortingStoreTest {
         assertEquals(withCarried, store().load())
     }
 
+    // Promise 12: the photos Android was asked for outlive a restart, so the hint can still count them.
+    @Test
+    fun thePhotosAskedForComeBackAfterARestart() {
+        val asking = sorting.copy(asked = listOf(photo(0).uri, photo(2).uri))
+        store().save(asking)
+
+        assertEquals(asking, store().load())
+    }
+
     // Nothing of an earlier state may linger: a photo no longer listed must not come back as decided.
     @Test
     fun aLaterSaveReplacesTheEarlierOne() {

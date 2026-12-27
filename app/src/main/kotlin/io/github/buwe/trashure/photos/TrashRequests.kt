@@ -1,7 +1,6 @@
 package io.github.buwe.trashure.photos
 
 import android.content.IntentSender
-import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -41,9 +40,6 @@ class TrashRequests internal constructor(
 
     private var requestJob: Job? = null
 
-    /** The photos of the last dialog, to count which of them Android really moved. */
-    private var asked: List<Uri> = emptyList()
-
     /**
      * The bin button: asks Android for the photos that would go now; with none left no dialog opens. The round
      * is read only after the fresh list, so every tile tap saved by then counts. A tap in the short time
@@ -59,7 +55,8 @@ class TrashRequests internal constructor(
                 val round = keeper.settledRound()?.takeIf { it.current == null }
                 val uris = round?.trashable(visible).orEmpty().map { it.uri }
                 if (uris.isEmpty()) return@launch
-                asked = uris
+                // Saved before the dialog opens: Android may end the app while it is open.
+                keeper.ask(uris).join()
                 pending.send(withContext(ioDispatcher) { photoTrash.request(uris) })
             }
     }
@@ -81,15 +78,14 @@ class TrashRequests internal constructor(
     }
 
     /**
-     * Android's answer: [allowed] ends the round and counts the photos really gone, a refusal leaves
-     * "Runde geschafft" as it was. Without a fresh list nothing is counted, so no hint claims too much.
+     * Android's answer, also after the app was ended while the dialog was open: [allowed] ends the round and
+     * counts the photos really gone, a refusal leaves "Runde geschafft" as it was. Only an answer counts, never
+     * loading; without a fresh list nothing is counted, so no hint claims too much.
      */
     fun result(allowed: Boolean) {
-        if (!allowed) return
-        keeper.endRound()
-        val gone = asked
-        asked = emptyList()
         scope.launch {
+            val gone = keeper.answer(allowed)
+            if (!allowed) return@launch
             val visible = withContext(ioDispatcher) { freshPhotos() } ?: return@launch
             val stillThere = visible.mapTo(HashSet()) { it.uri }
             val count = gone.count { it !in stillThere }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -87,7 +88,7 @@ class TrashRequestsTest {
 
             assertEquals(listOf(listOf(photo(0).uri, photo(2).uri)), photoTrash.requests)
             assertEquals(1, dialogs.size)
-            assertEquals(before, sortingStore.sorting)
+            assertSameDecisionsAndRound(before)
             assertEquals(before.round, vm.round.value)
         }
 
@@ -251,6 +252,54 @@ class TrashRequestsTest {
             assertNull(vm.round.value)
         }
 
+    // Promise 12: Android ended the app while its dialog was open. After "Zulassen" the hint still counts
+    // the photos really gone; after "Ablehnen" there is none.
+    @Test
+    fun afterTheAppWasEndedDuringTheDialogTheHintStillCounts() =
+        runTest(dispatcher) {
+            roundDone().confirmed()
+            library = { listOf(photo(1), photo(2)) }
+
+            val reopened = reopened()
+            reopened.trash.result(allowed = true)
+            settle()
+
+            assertEquals(1, reopened.trash.binned.value)
+        }
+
+    @Test
+    fun afterTheAppWasEndedDuringTheDialogRefusingShowsNoHint() =
+        runTest(dispatcher) {
+            roundDone().confirmed()
+            library = { listOf(photo(1)) }
+
+            val reopened = reopened()
+            // Reopening alone is no "Zulassen": no hint from the photos once asked for.
+            assertNull(reopened.trash.binned.value)
+            reopened.trash.result(allowed = false)
+            settle()
+
+            assertNull(reopened.trash.binned.value)
+            assertNotNull(reopened.round.value)
+        }
+
+    /**
+     * Round and decisions are as [before]; what Android was asked for may be kept so that the hint
+     * still counts after the app was ended (promise 12).
+     */
+    private fun assertSameDecisionsAndRound(before: Sorting) {
+        assertEquals(before.round, sortingStore.sorting.round)
+        assertEquals(before.decided, sortingStore.sorting.decided)
+    }
+
+    /** A new ViewModel on the same saved file, as after Android ended the app. */
+    private fun reopened(): PhotoAccessViewModel {
+        val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash)
+        vm.refresh(granted = true, rationale = false)
+        settle()
+        return vm
+    }
+
     // Promise 9: "Ablehnen" changes nothing; the user can confirm again and Android asks again.
     @Test
     fun refusingChangesNothingAndTheUserCanConfirmAgain() =
@@ -263,7 +312,7 @@ class TrashRequestsTest {
             settle()
             vm.confirmed()
 
-            assertEquals(before, sortingStore.sorting)
+            assertSameDecisionsAndRound(before)
             assertEquals(before.round, vm.round.value)
             assertEquals(2, photoTrash.requests.size)
             assertEquals(2, dialogs.size)
@@ -283,7 +332,7 @@ class TrashRequestsTest {
 
             assertTrue(vm.storageFull.value)
             assertEquals(before.round, vm.round.value)
-            assertEquals(before, sortingStore.sorting)
+            assertSameDecisionsAndRound(before)
         }
 
     // Without a finished round there is no button, and a stray request asks nothing.

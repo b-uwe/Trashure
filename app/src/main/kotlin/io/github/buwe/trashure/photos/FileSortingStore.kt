@@ -13,8 +13,9 @@ import java.io.IOException
  *
  * Format: the first line is [VERSION]. A [ROUND] line follows if a round is in progress, then one [PHOTO]
  * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one [CARRIED] record
- * per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back) and one [DECIDED]
- * record per decision, each "kind uri decision date size", separated by tabs.
+ * per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one [ASKED] record
+ * per photo of an open bin dialog and one [DECIDED] record per decision, each "kind uri decision date size",
+ * separated by tabs; an [ASKED] record has no decision, date or size.
  * MediaStore URIs hold no tab or line break.
  */
 class FileSortingStore(
@@ -59,6 +60,10 @@ class FileSortingStore(
             val uri: Uri,
             val decided: Decided,
         ) : Record
+
+        class Asked(
+            val uri: Uri,
+        ) : Record
     }
 
     private companion object {
@@ -70,6 +75,7 @@ class FileSortingStore(
         const val CARRIED = "carried"
         const val CARRIED_TAKEN_BACK = "carried-taken-back"
         const val DECIDED = "decided"
+        const val ASKED = "asked"
         const val UNDECIDED = "-"
         const val SEPARATOR = "\t"
         const val FIELDS = 5
@@ -93,6 +99,7 @@ class FileSortingStore(
                         add(record(kind, it, round.decisions[it.uri]))
                     }
                 }
+                sorting.asked.forEach { add(record(ASKED, Photo(it, 0, 0), null)) }
                 sorting.decided.forEach { (uri, decided) ->
                     add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
                 }
@@ -130,6 +137,8 @@ class FileSortingStore(
             return Sorting(
                 round = round.takeIf { hasRound },
                 decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided },
+                // A file from before the bin dialog was kept has no such record: nothing asked.
+                asked = records.filterIsInstance<Record.Asked>().map { it.uri },
             )
         }
 
@@ -145,6 +154,7 @@ class FileSortingStore(
                 TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true, carried = false)
                 CARRIED -> Record.InRound(photo, decision, takenBack = false, carried = true)
                 CARRIED_TAKEN_BACK -> Record.InRound(photo, decision, takenBack = true, carried = true)
+                ASKED -> Record.Asked(photo.uri)
                 DECIDED -> Record.Kept(photo.uri, Decided(requireNotNull(decision), photo.dateModified, photo.size))
                 else -> throw IllegalArgumentException("Unknown record")
             }

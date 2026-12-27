@@ -68,6 +68,22 @@ internal class SortingKeeper(
     /** Back to the start screen; every decision of the round stays. */
     fun endRound(): Job = change { it.copy(round = null) }
 
+    /** Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death. */
+    fun ask(uris: List<Uri>): Job = change { it.copy(asked = uris) }
+
+    /**
+     * Android's answer to the bin dialog: [allowed] ends the round, a refusal leaves it. Either way the photos
+     * asked for are forgotten, so no later answer counts them again; returns them as they were.
+     */
+    suspend fun answer(allowed: Boolean): List<Uri> {
+        var asked = emptyList<Uri>()
+        change { sorting ->
+            asked = sorting.asked
+            sorting.copy(round = sorting.round.takeUnless { allowed }, asked = emptyList())
+        }.join()
+        return asked
+    }
+
     /** "Nochmal versuchen": saves the change that failed, as it stands when its turn comes. */
     fun retry(): Job = scope.launch { applyLocked { failedChange } }
 
