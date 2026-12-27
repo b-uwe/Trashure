@@ -55,8 +55,8 @@ class TrashRequests internal constructor(
                 val round = keeper.settledRound()?.takeIf { it.current == null }
                 val uris = round?.trashable(visible).orEmpty().map { it.uri }
                 if (uris.isEmpty()) return@launch
-                // Saved before the dialog opens: Android may end the app while it is open.
-                keeper.ask(uris).join()
+                // Saved before the dialog opens, as Android may end the app while it is open; not saved, not asked.
+                if (!keeper.ask(uris)) return@launch
                 pending.send(withContext(ioDispatcher) { photoTrash.request(uris) })
             }
     }

@@ -68,8 +68,14 @@ internal class SortingKeeper(
     /** Back to the start screen; every decision of the round stays. */
     fun endRound(): Job = change { it.copy(round = null) }
 
-    /** Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death. */
-    fun ask(uris: List<Uri>): Job = change { it.copy(asked = uris) }
+    /**
+     * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
+     * False if they could not be saved: then "storage full" shows, and the dialog must not open.
+     */
+    suspend fun ask(uris: List<Uri>): Boolean {
+        change { it.copy(asked = uris) }.join()
+        return !mutableStorageFull.value
+    }
 
     /**
      * Android's answer to the bin dialog: [allowed] ends the round, a refusal leaves it. Either way the photos

@@ -17,10 +17,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -90,27 +90,22 @@ internal fun RoundDoneScreen(
                 .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
-        Column(
-            modifier =
-                Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineMedium,
-                modifier = Modifier.semantics { heading() },
-            )
-            RoundNumbers(round, visible)
-            val tiles = round.tilesIn(visible)
-            if (tiles.isNotEmpty()) {
-                Text(
-                    text = stringResource(R.string.done_hint),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Tiles(round, tiles, loader, actions.toggleLater)
+        val tiles = round.tilesIn(visible)
+        val rows = tiles.withIndex().chunked(integerResource(R.integer.done_tile_columns))
+        // Lazy: Trash carried over from earlier rounds has no limit, so only the rows on screen are built and load.
+        LazyColumn(modifier = Modifier.weight(1f)) {
+            item { RoundDoneHeader(title, round, visible, hint = tiles.isNotEmpty()) }
+            itemsIndexed(rows, key = { _, row ->
+                row
+                    .first()
+                    .value.uri
+                    .toString()
+            }) { index, row ->
+                val gap = if (index == 0) R.dimen.content_spacing else R.dimen.done_tile_spacing
+                // The hint keeps the header's distance to the first row, the rows the tiles' distance to each other.
+                Box(Modifier.padding(top = dimensionResource(gap))) {
+                    TileRow(round, row, tiles.size, loader, actions.toggleLater)
+                }
             }
         }
         if (trashable.isNotEmpty()) {
@@ -160,8 +155,9 @@ private fun TrashButton(
 }
 
 /**
- * How many photos went where in this round, and how much the Trash photos take up. Only photos still [visible]
- * count; Trash and MB only those that would go now, so the card always matches the tiles and the button.
+ * How many photos on board went where, the Trash carried over from earlier rounds included, and how much the
+ * Trash photos take up. Only photos still [visible] count; Trash and MB only those that would go now, so the card
+ * always matches the tiles and the button.
  */
 @Composable
 private fun RoundNumbers(
@@ -234,41 +230,56 @@ private fun RoundNumber(
     }
 }
 
-/** The Trash photos of the round in rows, in the order they were sorted. */
+/** Title, the round's numbers and, with tiles below, the hint how to keep one. */
 @Composable
-private fun Tiles(
+private fun RoundDoneHeader(
+    title: String,
     round: Round,
-    tiles: List<Photo>,
+    visible: List<Photo>,
+    hint: Boolean,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing))) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineMedium,
+            modifier = Modifier.semantics { heading() },
+        )
+        RoundNumbers(round, visible)
+        if (hint) {
+            Text(
+                text = stringResource(R.string.done_hint),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** One row of the Trash photos, in the order they were sorted; each knows its place among all [total] tiles. */
+@Composable
+private fun TileRow(
+    round: Round,
+    row: List<IndexedValue<Photo>>,
+    total: Int,
     loader: ThumbnailLoader,
     onToggleLater: (Uri) -> Unit,
 ) {
     val columns = integerResource(R.integer.done_tile_columns)
-    val spacing = dimensionResource(R.dimen.done_tile_spacing)
-    Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-        tiles.withIndex().chunked(columns).forEach { row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                row.forEach { (index, photo) ->
-                    Box(Modifier.weight(1f)) {
-                        Tile(
-                            photo = photo,
-                            // Named by its place among the tiles on the screen, a carried one included.
-                            description =
-                                pluralStringResource(
-                                    R.plurals.round_photo_description,
-                                    tiles.size,
-                                    index + 1,
-                                    tiles.size,
-                                ),
-                            trash = photo.uri !in round.takenBack,
-                            loader = loader,
-                            onToggle = { onToggleLater(photo.uri) },
-                        )
-                    }
-                }
-                // Keeps the tiles of a short last row as wide as the others.
-                repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+    Row(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.done_tile_spacing))) {
+        row.forEach { (index, photo) ->
+            Box(Modifier.weight(1f)) {
+                Tile(
+                    photo = photo,
+                    // Named by its place among the tiles on the screen, a carried one included.
+                    description = pluralStringResource(R.plurals.round_photo_description, total, index + 1, total),
+                    trash = photo.uri !in round.takenBack,
+                    loader = loader,
+                    onToggle = { onToggleLater(photo.uri) },
+                )
             }
         }
+        // Keeps the tiles of a short last row as wide as the others.
+        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
     }
 }
 

@@ -335,6 +335,31 @@ class TrashRequestsTest {
             assertSameDecisionsAndRound(before)
         }
 
+    // Phone full before the dialog: what Android would be asked for cannot be kept, so Android is not asked
+    // and "storage full" shows instead of a dialog whose result would get lost.
+    @Test
+    fun aBinThatCannotBeNotedAsksNothing() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            val before = sortingStore.sorting
+
+            sortingStore.full = true
+            vm.confirmed()
+
+            assertTrue(photoTrash.requests.isEmpty())
+            assertTrue(dialogs.isEmpty())
+            assertTrue(vm.storageFull.value)
+            assertSameDecisionsAndRound(before)
+
+            // "Erneut versuchen" saves, but only a new tap on the button opens Android's dialog.
+            sortingStore.full = false
+            vm.retrySave()
+            settle()
+            assertTrue(dialogs.isEmpty())
+            vm.confirmed()
+            assertEquals(1, dialogs.size)
+        }
+
     // Without a finished round there is no button, and a stray request asks nothing.
     @Test
     fun withoutARoundNothingIsAsked() =

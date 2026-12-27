@@ -15,7 +15,7 @@ import java.io.IOException
  * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one [CARRIED] record
  * per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one [ASKED] record
  * per photo of an open bin dialog and one [DECIDED] record per decision, each "kind uri decision date size",
- * separated by tabs; an [ASKED] record has no decision, date or size.
+ * separated by tabs; an [ASKED] record holds placeholders for decision, date and size, read back as none.
  * MediaStore URIs hold no tab or line break.
  */
 class FileSortingStore(
