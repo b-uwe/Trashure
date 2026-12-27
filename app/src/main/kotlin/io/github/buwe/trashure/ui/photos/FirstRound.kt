@@ -19,6 +19,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -46,39 +48,48 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
-import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
+import io.github.buwe.trashure.photos.RoundSteps
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.nextRound
+
+/** Test tag of "Runde fortsetzen" on the start screen of a paused round. */
+const val RESUME_TAG = "resume"
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/**
- * What the round's buttons do: start it, decide for the photo shown, leave it, and at its end tap a tile or
- * ask Android to move the Trash photos to its bin.
- */
+/** What the round's buttons do: every step inside the round, and at its end asking Android to bin the Trash. */
 class RoundActions(
-    val start: () -> Unit,
-    val decide: (shown: Uri, decision: Decision) -> Unit,
-    val close: () -> Unit,
-    val toggleLater: (tile: Uri) -> Unit,
+    val steps: RoundSteps,
     val trash: () -> Unit,
 )
 
-/** With access: the start screen (1b), the running round once the user has started it, then its end. */
+/** The round on screen, if any, and the round paused with ✕, if any; never both at once. */
+class Rounds(
+    val running: Round?,
+    val paused: Round?,
+)
+
+/**
+ * With access: the start screen (1b), or with a paused round the offer to go on with it; the running round once
+ * the user has started it, then its end.
+ */
 @Composable
 fun FirstRound(
     photos: List<Photo>,
     decided: Map<Uri, Decided>,
-    round: Round?,
+    rounds: Rounds,
     loader: ThumbnailLoader,
     actions: RoundActions,
 ) {
+    val round = rounds.running
+    val paused = rounds.paused
     val current = round?.current
     when {
-        round == null -> StartScreen(photos, decided, actions.start)
+        round == null && paused != null -> PausedScreen(paused, actions.steps::startRound)
+        round == null -> StartScreen(photos, decided, actions.steps::startRound)
         current == null -> RoundDoneScreen(round, photos, loader, actions)
         else -> RoundScreen(round, current, loader, actions)
     }
@@ -113,6 +124,19 @@ private fun StartScreen(
     }
 }
 
+/** Start screen while a round is paused with ✕: where it stopped, and going on right there. */
+@Composable
+private fun PausedScreen(
+    paused: Round,
+    onResume: () -> Unit,
+) {
+    MessageScreen(
+        title = stringResource(R.string.paused_title),
+        text = pluralStringResource(R.plurals.paused_position, paused.photos.size, paused.position, paused.photos.size),
+        button = MessageButton(stringResource(R.string.paused_resume), onResume, RESUME_TAG),
+    )
+}
+
 /** Board 2: the round shows one photo at a time, with the sort buttons below. */
 @Composable
 private fun RoundScreen(
@@ -123,6 +147,8 @@ private fun RoundScreen(
 ) {
     val position = round.position
     val total = round.photos.size
+    val hint = remember { SnackbarHostState() }
+    UndoneHint(actions.steps, hint)
     Column(
         modifier =
             Modifier
@@ -131,15 +157,22 @@ private fun RoundScreen(
                 .padding(dimensionResource(R.dimen.round_padding)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_spacing)),
     ) {
-        RoundHeader(position = position, total = total, onClose = actions.close)
-        RoundPhoto(
-            photo = current,
-            description = pluralStringResource(R.plurals.round_photo_description, total, position, total),
-            loader = loader,
-            modifier = Modifier.weight(1f),
-        )
+        RoundHeader(position = position, total = total, onClose = actions.steps::pauseRound)
+        // The hint floats over the photo: the buttons must not move under a finger deciding right after the undo.
+        Box(modifier = Modifier.weight(1f)) {
+            RoundPhoto(
+                photo = current,
+                description = pluralStringResource(R.plurals.round_photo_description, total, position, total),
+                loader = loader,
+                modifier = Modifier.fillMaxSize(),
+            )
+            SnackbarHost(hostState = hint, modifier = Modifier.align(Alignment.BottomCenter).testTag(HINT_TAG))
+        }
         // Each tap names the photo it was made for, so a tap that arrives after the next photo is ignored.
-        DecisionButtons { decision -> actions.decide(current.uri, decision) }
+        DecisionButtons(
+            onDecide = { decision -> actions.steps.decide(current.uri, decision) },
+            undo = { UndoButton(enabled = round.lastDecided != null, tag = UNDO_TAG, onClick = actions.steps::undo) },
+        )
     }
 }
 

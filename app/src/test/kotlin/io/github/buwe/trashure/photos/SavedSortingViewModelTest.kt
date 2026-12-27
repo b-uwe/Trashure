@@ -52,7 +52,7 @@ class SavedSortingViewModelTest {
         val vm = viewModel()
         vm.refresh(granted = true, rationale = false)
         dispatcher.scheduler.advanceUntilIdle()
-        vm.startRound()
+        vm.steps.startRound()
         dispatcher.scheduler.advanceUntilIdle()
         checkNotNull(vm.round.value)
         return vm
@@ -63,7 +63,7 @@ class SavedSortingViewModelTest {
         id: Int,
         decision: Decision,
     ) {
-        decide(photo(id).uri, decision)
+        steps.decide(photo(id).uri, decision)
         dispatcher.scheduler.advanceUntilIdle()
     }
 
@@ -85,7 +85,7 @@ class SavedSortingViewModelTest {
 
     /** Taps the tile of photo [id] on "Runde geschafft" and waits until it is saved. */
     private fun PhotoAccessViewModel.tapped(id: Int) {
-        toggleLater(photo(id).uri)
+        steps.toggleLater(photo(id).uri)
         dispatcher.scheduler.advanceUntilIdle()
     }
 
@@ -186,7 +186,7 @@ class SavedSortingViewModelTest {
             val before = vm.round.value
             sortingStore.full = true
 
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
 
             assertTrue(vm.storageFull.value)
@@ -263,13 +263,13 @@ class SavedSortingViewModelTest {
         runTest(dispatcher) {
             val vm = roundDone()
             vm.tapped(2)
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
             library = photos(4)
             vm.refresh(granted = true, rationale = false)
             advanceUntilIdle()
 
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
 
             val round = checkNotNull(vm.round.value)
@@ -283,10 +283,10 @@ class SavedSortingViewModelTest {
     fun withNothingOpenTheStartOpensOnlyTheTrashLeft() =
         runTest(dispatcher) {
             val vm = roundDone()
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
 
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
 
             val round = checkNotNull(vm.round.value)
@@ -317,7 +317,7 @@ class SavedSortingViewModelTest {
             val vm = roundDone()
             vm.tapped(0)
 
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
 
             assertNull(vm.round.value)
@@ -385,7 +385,7 @@ class SavedSortingViewModelTest {
             advanceUntilIdle()
             sortingStore.full = true
 
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
 
             assertTrue(vm.storageFull.value)

@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
@@ -73,17 +74,12 @@ fun PhotoAccessRoute(
     val binnedHint = rememberBinnedHint(viewModel.trash)
     val state by viewModel.state.collectAsState()
     val round by viewModel.round.collectAsState()
+    val paused by viewModel.paused.collectAsState()
     val decided by viewModel.decided.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
-            RoundActions(
-                start = viewModel::startRound,
-                decide = viewModel::decide,
-                close = viewModel::leaveRound,
-                toggleLater = viewModel::toggleLater,
-                trash = viewModel.trash::request,
-            )
+            RoundActions(steps = viewModel.steps, trash = viewModel.trash::request)
         }
     val actions =
         remember(viewModel, appDataReset, launcher) {
@@ -109,7 +105,7 @@ fun PhotoAccessRoute(
                 FirstRound(
                     photos = photos,
                     decided = decided,
-                    round = round,
+                    rounds = Rounds(running = round, paused = paused),
                     loader = thumbnailLoader,
                     actions = roundActions,
                 )
@@ -222,6 +218,7 @@ private fun LoadingScreen() {
 class MessageButton(
     val label: String,
     val onClick: () -> Unit,
+    val tag: String? = null,
 )
 
 /** Shared layout of the message screens: app header on top, the message card in the thumb zone. */
@@ -343,7 +340,8 @@ private fun MessageCard(
                     modifier =
                         Modifier
                             .fillMaxWidth()
-                            .heightIn(min = dimensionResource(R.dimen.min_touch_target)),
+                            .heightIn(min = dimensionResource(R.dimen.min_touch_target))
+                            .then(if (it.tag == null) Modifier else Modifier.testTag(it.tag)),
                 ) {
                     Text(it.label)
                 }

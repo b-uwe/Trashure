@@ -11,11 +11,12 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION]. A [ROUND] line follows if a round is in progress, then one [PHOTO]
- * record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one [CARRIED] record
- * per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one [ASKED] record
- * per photo of an open bin dialog and one [DECIDED] record per decision, each "kind uri decision date size",
- * separated by tabs; an [ASKED] record holds placeholders for decision, date and size, read back as none.
+ * Format: the first line is [VERSION]. A [ROUND] line ([PAUSED] once paused) follows if a round is in progress,
+ * then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one
+ * [CARRIED] record per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one
+ * [ASKED] record per photo of an open bin dialog and one [DECIDED] record per decision, each
+ * "kind uri decision date size", separated by tabs; an [ASKED] record holds placeholders for decision, date and
+ * size, read back as none.
  * MediaStore URIs hold no tab or line break.
  */
 class FileSortingStore(
@@ -70,6 +71,7 @@ class FileSortingStore(
         /** A file of another version is not guessed at: it counts as nothing sorted. */
         const val VERSION = "1"
         const val ROUND = "round"
+        const val PAUSED = "paused-round"
         const val PHOTO = "photo"
         const val TAKEN_BACK = "taken-back"
         const val CARRIED = "carried"
@@ -89,7 +91,7 @@ class FileSortingStore(
             buildList {
                 add(VERSION)
                 sorting.round?.let { round ->
-                    add(ROUND)
+                    add(if (sorting.paused) PAUSED else ROUND)
                     round.carried.forEach {
                         val kind = if (it.uri in round.takenBack) CARRIED_TAKEN_BACK else CARRIED
                         add(record(kind, it, round.decisions[it.uri]))
@@ -120,7 +122,8 @@ class FileSortingStore(
         fun parse(lines: List<String>): Sorting {
             require(lines.first() == VERSION) { "Not a file of version $VERSION" }
             val body = lines.drop(1)
-            val hasRound = body.firstOrNull() == ROUND
+            val paused = body.firstOrNull() == PAUSED
+            val hasRound = paused || body.firstOrNull() == ROUND
             val records = body.drop(if (hasRound) 1 else 0).map { it.toRecord() }
             val inRound = records.filterIsInstance<Record.InRound>()
             val round =
@@ -139,6 +142,7 @@ class FileSortingStore(
                 decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided },
                 // A file from before the bin dialog was kept has no such record: nothing asked.
                 asked = records.filterIsInstance<Record.Asked>().map { it.uri },
+                paused = paused,
             )
         }
 

@@ -139,6 +139,28 @@ class RoundTest {
         assertEquals(emptyMap<Any, Decision>(), empty.decisions)
     }
 
+    // Promise 17: at photo 1 there is nothing to take back; the round stays as it is.
+    @Test
+    fun atPhotoOneUndoChangesNothing() {
+        val fresh = nextRound(photos(2), emptyMap())
+
+        assertEquals(fresh, fresh.undo())
+    }
+
+    // Promise 28: the hint names what was chosen on Board 2 for the photo taken back; a tile tapped on
+    // "Runde geschafft" afterwards does not change that it was Trash. At photo 1 there is nothing to name.
+    @Test
+    fun theChoiceTakenBackIsTheOneMadeOnTheBoard() {
+        val fresh = nextRound(photos(2), emptyMap())
+        assertNull(fresh.lastChoice)
+
+        val decided = fresh.decide(photo(0).uri, Decision.TREASURE)
+        assertEquals(Decision.TREASURE, decided.lastChoice)
+
+        val tapped = decided.decide(photo(1).uri, Decision.TRASH).toggleLater(photo(1).uri)
+        assertEquals(Decision.TRASH, tapped.lastChoice)
+    }
+
     private companion object {
         const val FEW = 3
         const val MANY = 12

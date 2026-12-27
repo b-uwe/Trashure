@@ -61,6 +61,29 @@ class FileSortingStoreTest {
         assertEquals(finished, store().load())
     }
 
+    // Promise 19 and the class "many data": a round paused with ✕ stays paused after a restart, with its
+    // place and all the Trash carried over from earlier rounds, however much that is.
+    @Test
+    fun aPausedRoundComesBackPausedAfterARestart() {
+        val carried = photos(MANY_CARRIED).drop(PAUSED_ROUND)
+        val own = photos(PAUSED_ROUND)
+        val paused =
+            sorting.copy(
+                round =
+                    Round(
+                        photos = own,
+                        decisions =
+                            carried.associate { it.uri to Decision.TRASH } +
+                                mapOf(own[0].uri to Decision.TRASH, own[1].uri to Decision.TREASURE),
+                        carried = carried,
+                    ),
+                paused = true,
+            )
+        store().save(paused)
+
+        assertEquals(paused, store().load())
+    }
+
     // Ended on "Runde geschafft" after a tile tap: the same tiles come back, the tapped one still Später.
     @Test
     fun aTakenBackTileComesBackAfterARestart() {
@@ -169,6 +192,12 @@ class FileSortingStoreTest {
         }
 
         assertEquals(sorting, store().load())
+    }
+
+    private companion object {
+        /** Far more Trash carried over than one round holds. */
+        const val MANY_CARRIED = 310
+        const val PAUSED_ROUND = 10
     }
 
     private fun decided(

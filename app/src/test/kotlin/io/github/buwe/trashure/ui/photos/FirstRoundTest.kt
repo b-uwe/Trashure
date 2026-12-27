@@ -18,6 +18,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -54,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -164,7 +167,27 @@ class FirstRoundTest {
         rule.waitForIdle()
 
         rule.onAllNodesWithTag(ROUND_PHOTO_TAG).assertCountEquals(0)
-        rule.onNodeWithText(startButton(FEW)).assertExists()
+    }
+
+    // Promise 29: after ✕ the start offers to go on with the paused round instead of a new one and names the
+    // place; going on shows that same photo.
+    @Test
+    fun theStartOffersToGoOnWhereTheRoundWasPaused() {
+        show(FEW)
+        startRound()
+        tap(R.string.round_trash)
+
+        rule.onNodeWithContentDescription(close()).performClick()
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText(startButton(FEW)).assertCountEquals(0)
+        val place = rule.activity.resources.getQuantityString(R.plurals.paused_position, FEW, 2, FEW)
+        rule.onNodeWithText(place, substring = true).assertExists()
+        rule.onNodeWithTag(RESUME_TAG).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(progress(2)).assertExists()
+        assertEquals(photo(1), checkNotNull(viewModel.round.value).current)
     }
 
     // The photo to judge must actually be on screen, not just its empty frame.
@@ -232,6 +255,52 @@ class FirstRoundTest {
         assertEquals(photo(1).uri, loader.requested.last())
         rule.onNodeWithText(progress(2)).assertExists()
         rule.onNode(hasProgress).assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(2f / FEW, 0f..1f)))
+    }
+
+    // Promises 15, 17 and 28: at photo 1 "Rückgängig" is greyed out; after a decision it brings that photo back
+    // and says so.
+    @Test
+    fun undoIsGreyedOutAtPhotoOneAndBringsTheLastPhotoBack() {
+        show(FEW)
+        startRound()
+        rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
+        val placesWithoutHint = labels.map { button(it).getBoundsInRoot() }
+
+        tap(R.string.round_trash)
+        rule.onNodeWithTag(UNDO_TAG).assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        assertEquals(photo(0).uri, loader.requested.last())
+        rule.onNodeWithText(progress(1)).assertExists()
+        rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
+        assertTrue(checkNotNull(viewModel.round.value).decisions.isEmpty())
+        // Which decision was taken back shows in the hint: the one for Trash, not another.
+        rule.onNodeWithTag(HINT_TAG).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.undone_trash)).assertIsDisplayed()
+        // The hint must not push the decisions away from under the thumb.
+        assertEquals(placesWithoutHint, labels.map { button(it).getBoundsInRoot() })
+        // Once run its course the hint goes and does not come back.
+        rule.mainClock.advanceTimeBy(HINT_GONE_MS)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(rule.activity.getString(R.string.undone_trash)).assertCountEquals(0)
+        assertNull(viewModel.steps.undone.value)
+    }
+
+    // Promise 28: the hint names the decision taken back, Treasure and Später alike.
+    @Test
+    fun theHintNamesTheDecisionTakenBack() {
+        show(FEW)
+        startRound()
+
+        for ((button, hint) in listOf(
+            R.string.round_treasure to R.string.undone_treasure,
+            R.string.round_later to R.string.undone_later,
+        )) {
+            tap(button)
+            rule.onNodeWithTag(UNDO_TAG).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(rule.activity.getString(hint)).assertIsDisplayed()
+        }
     }
 
     // A double tap before the next photo appears decides only the photo shown; an unseen photo is never decided.
@@ -391,7 +460,7 @@ class FirstRoundTest {
     @Test
     @Config(qualifiers = "w448dp-h891dp")
     fun onAWideScreenTheButtonsStayApartAndReadable() =
-        assertButtonsApartAndReadable(fontScale = 1f, ButtonLayout.ONE_ROW)
+        assertButtonsApartAndReadable(fontScale = 1f, ButtonLayout.ONE_ROW, undoBetween = true)
 
     @Test
     @Config(qualifiers = "w448dp-h891dp")
@@ -401,6 +470,7 @@ class FirstRoundTest {
     private fun assertButtonsApartAndReadable(
         fontScale: Float,
         expected: ButtonLayout,
+        undoBetween: Boolean = false,
     ) {
         show(FEW, fontScale)
         startRound()
@@ -423,6 +493,7 @@ class FirstRoundTest {
                 else -> null
             }
         assertEquals(expected, actual)
+        assertUndoClearOf(bounds, undoBetween)
         labels.forEach { id ->
             val label = rule.onNodeWithText(rule.activity.getString(id), useUnmergedTree = true).fetchSemanticsNode()
             val layouts = mutableListOf<TextLayoutResult>()
@@ -434,6 +505,21 @@ class FirstRoundTest {
             assertFalse("${text.layoutInput.text} is cut off", text.didOverflowHeight)
             val unclipped = Rect(label.positionInRoot, label.size.toSize())
             assertTrue(button(id).fetchSemanticsNode().boundsInRoot.encloses(unclipped))
+        }
+    }
+
+    // "Rückgängig" is never hit by mistake: it is a full touch target clear of all three decisions; in one row
+    // with room for it, it sits below "Later", between Trash and Treasure.
+    private fun assertUndoClearOf(
+        decisions: List<DpRect>,
+        between: Boolean,
+    ) {
+        val undo = rule.onNodeWithTag(UNDO_TAG).getBoundsInRoot()
+        assertTrue(undo.right - undo.left >= MIN_TOUCH && undo.bottom - undo.top >= MIN_TOUCH)
+        decisions.forEach { rect -> assertFalse("undo overlaps a decision", rect.overlaps(undo)) }
+        if (between) {
+            val (trash, later, treasure) = decisions
+            assertTrue(trash.right <= undo.left && undo.right <= treasure.left && later.bottom <= undo.top)
         }
     }
 
@@ -496,3 +582,6 @@ private class NoStore : AskedStore {
     override var asked = false
     override var sawRationale = false
 }
+
+/** Longer than a short snackbar stays on screen. */
+private const val HINT_GONE_MS = 10_000L

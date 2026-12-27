@@ -54,7 +54,7 @@ class PhotoAccessViewModelTest {
         id: Int,
         decision: Decision,
     ) {
-        decide(photo(id).uri, decision)
+        steps.decide(photo(id).uri, decision)
         dispatcher.scheduler.advanceUntilIdle()
     }
 
@@ -324,11 +324,11 @@ class PhotoAccessViewModelTest {
             advanceUntilIdle()
             assertNull(vm.round.value)
 
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
             assertEquals(nextRound(photos.photos, emptyMap()), vm.round.value)
 
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
             assertNull(vm.round.value)
         }
@@ -341,7 +341,7 @@ class PhotoAccessViewModelTest {
             vm.refresh(granted = true, rationale = false)
             advanceUntilIdle()
 
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
 
             assertNull(vm.round.value)
@@ -352,12 +352,12 @@ class PhotoAccessViewModelTest {
     fun withoutAccessNoRoundStarts() =
         runTest(dispatcher) {
             val vm = viewModel()
-            vm.startRound()
+            vm.steps.startRound()
             assertNull(vm.round.value)
 
             vm.refresh(granted = false, rationale = false)
             advanceUntilIdle()
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
 
             assertNull(vm.round.value)
@@ -370,7 +370,7 @@ class PhotoAccessViewModelTest {
             val vm = viewModel()
             vm.refresh(granted = true, rationale = false)
             advanceUntilIdle()
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
             val round = vm.round.value
 
@@ -534,10 +534,10 @@ class PhotoAccessViewModelTest {
 
             vm.refresh(granted = true, rationale = false)
             advanceUntilIdle()
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
             vm.decided(0, Decision.TRASH)
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
 
             assertEquals(4, seen.size)
@@ -560,9 +560,9 @@ class PhotoAccessViewModelTest {
                 )
             assertEquals(all, sortingStore.sorting.decided)
 
-            vm.leaveRound()
+            vm.steps.leaveRound()
             advanceUntilIdle()
-            vm.startRound()
+            vm.steps.startRound()
             advanceUntilIdle()
             vm.refresh(granted = false, rationale = false)
             advanceUntilIdle()
@@ -640,7 +640,7 @@ class PhotoAccessViewModelTest {
         val vm = viewModel()
         vm.refresh(granted = true, rationale = false)
         dispatcher.scheduler.advanceUntilIdle()
-        vm.startRound()
+        vm.steps.startRound()
         dispatcher.scheduler.advanceUntilIdle()
         checkNotNull(vm.round.value)
         return vm

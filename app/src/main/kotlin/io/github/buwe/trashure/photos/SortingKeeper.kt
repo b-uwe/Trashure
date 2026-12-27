@@ -25,8 +25,13 @@ internal class SortingKeeper(
 ) {
     private val mutableRound = MutableStateFlow<Round?>(null)
 
-    /** The round as last saved, or null between rounds. */
+    /** The round as last saved, or null between rounds and while it is paused. */
     val round: StateFlow<Round?> = mutableRound.asStateFlow()
+
+    private val mutablePaused = MutableStateFlow<Round?>(null)
+
+    /** The round paused with ✕ as last saved, or null while none is paused. */
+    val paused: StateFlow<Round?> = mutablePaused.asStateFlow()
 
     private val mutableDecided = MutableStateFlow<Map<Uri, Decided>>(emptyMap())
 
@@ -99,7 +104,8 @@ internal class SortingKeeper(
             // The first change reads the store; a finished round comes back as "Runde geschafft".
             val before = sorting ?: withContext(ioDispatcher) { store.load() }
             sorting = before
-            val after = change(before)
+            // Only a round can be paused: however a change ends the round, the pause ends with it.
+            val after = change(before).let { if (it.round == null) it.copy(paused = false) else it }
             try {
                 if (after != before) withContext(ioDispatcher) { store.save(after) }
             } catch (_: IOException) {
@@ -111,7 +117,8 @@ internal class SortingKeeper(
             failedChange = { it }
             mutableStorageFull.value = false
             sorting = after
-            mutableRound.value = after.round
+            mutableRound.value = after.shown
+            mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
         }
 }
