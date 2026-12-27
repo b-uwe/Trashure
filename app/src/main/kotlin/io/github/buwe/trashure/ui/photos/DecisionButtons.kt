@@ -176,7 +176,7 @@ private fun DecisionRow(
         val laterX = (total - arrangement.later) / 2
         when (arrangement.stacking) {
             Stacking.ONE_ROW -> {
-                // Between the sides, so the photo keeps its height; only when too narrow there, a row of its own.
+                // Between the sides, so no extra row is needed; only when too narrow there, a row of its own.
                 val inMiddle = undoPlaced.width <= total - 2 * (arrangement.side + gap)
                 val middleHeight = laterPlaced.height + if (inMiddle) undoPlaced.height else 0
                 val height = maxOf(trashPlaced.height, middleHeight, treasurePlaced.height)
