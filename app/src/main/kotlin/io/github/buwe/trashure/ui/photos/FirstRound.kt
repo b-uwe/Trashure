@@ -86,7 +86,7 @@ fun FirstRound(
 
 /**
  * Board 1b: the first round is small on purpose, and the start screen says so; once anything is decided it
- * offers the next photos still open instead.
+ * offers the next photos still open instead, and with none left it celebrates and offers the Trash left.
  */
 @Composable
 private fun StartScreen(
@@ -94,10 +94,13 @@ private fun StartScreen(
     decided: Map<Uri, Decided>,
     onStart: () -> Unit,
 ) {
-    val roundSize = remember(photos, decided) { nextRound(photos, decided).photos.size }
+    val next = remember(photos, decided) { nextRound(photos, decided) }
+    val roundSize = next.photos.size
     val first = decided.isEmpty()
     val title = stringResource(if (first) R.string.first_start_title else R.string.next_start_title)
-    if (roundSize == 0) {
+    if (roundSize == 0 && !first) {
+        AllSortedScreen(trash = next.carried.size, onShowTrash = onStart)
+    } else if (roundSize == 0) {
         // Nothing to sort: a button would only lead into an empty round.
         MessageScreen(title = title, text = stringResource(R.string.first_start_no_photos), button = null)
     } else {

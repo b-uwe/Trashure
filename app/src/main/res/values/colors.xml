@@ -11,6 +11,9 @@
     <!-- Bin button on target screen 3 "Runde geschafft": the main action, strong on purpose. -->
     <color name="trashure_trash">#FF8A65</color>
     <color name="trashure_on_trash">#3A0B00</color>
+    <!-- Chest art on the start screen "Alles sortiert", from the PR 7 target image. -->
+    <color name="all_sorted_lid">#6B5600</color>
+    <color name="all_sorted_violet">#D0BCFF</color>
 
     <!-- Launcher icon, variant 3d from the icon page. -->
     <color name="ic_launcher_background">#2B2930</color>

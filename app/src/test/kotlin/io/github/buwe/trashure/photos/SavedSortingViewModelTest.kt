@@ -277,6 +277,23 @@ class SavedSortingViewModelTest {
             assertEquals(listOf(photo(0)), round.carried)
         }
 
+    // Promise 25 (Reviewer's case): "Zurück zum Start" with nothing open, only Trash of earlier rounds left:
+    // the start opens "Runde geschafft" with exactly that Trash.
+    @Test
+    fun withNothingOpenTheStartOpensOnlyTheTrashLeft() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            vm.leaveRound()
+            advanceUntilIdle()
+
+            vm.startRound()
+            advanceUntilIdle()
+
+            val round = checkNotNull(vm.round.value)
+            assertNull(round.current)
+            assertEquals(listOf(photo(0), photo(2)), round.tilesIn(library))
+        }
+
     // Promise 10: the app ended on "Runde geschafft" or during Android's dialog: the same board comes back.
     @Test
     fun aFinishedRoundComesBackWithTheSameTilesAfterTheAppIsClosed() =

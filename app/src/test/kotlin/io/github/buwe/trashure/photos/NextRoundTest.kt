@@ -2,6 +2,7 @@ package io.github.buwe.trashure.photos
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -29,6 +30,28 @@ class NextRoundTest {
 
         assertEquals(all.drop(2), round.photos)
         assertEquals(photo(2), round.current)
+    }
+
+    // Promise 25: nothing open, but Trash not yet in the bin: a round of only that Trash, already on
+    // "Runde geschafft", so the user still gets to the bin.
+    @Test
+    fun withNothingOpenTheRoundHoldsOnlyTheTrashLeft() {
+        val sorted = photos(FEW)
+        val round = nextRound(sorted, decided(0 to Decision.TRASH, 1 to Decision.TREASURE, 2 to Decision.TRASH))
+
+        assertEquals(emptyList<Photo>(), round.photos)
+        assertEquals(listOf(photo(0), photo(2)), round.carried)
+        assertNull(round.current)
+        assertEquals(listOf(photo(0), photo(2)), round.trashable(sorted))
+    }
+
+    // Promise 24: everything sorted and no Trash left: nothing for a round at all.
+    @Test
+    fun withNothingOpenAndNoTrashLeftTheRoundIsEmpty() {
+        val round = nextRound(photos(2), decided(0 to Decision.TREASURE, 1 to Decision.TREASURE))
+
+        assertEquals(emptyList<Photo>(), round.photos)
+        assertEquals(emptyList<Photo>(), round.carried)
     }
 
     // Promise 14: Später comes back, in its place among the newest.

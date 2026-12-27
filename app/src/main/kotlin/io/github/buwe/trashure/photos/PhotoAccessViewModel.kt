@@ -99,10 +99,10 @@ class PhotoAccessViewModel(
             }
     }
 
-    /** Starts the next round; without access or without an open photo there is nothing to sort. */
+    /** Starts the next round, or with nothing open the Trash left; without either there is nothing to show. */
     fun startRound() {
         val photos = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
-        keeper.change { it.copy(round = nextRound(photos, it.decided).takeIf { next -> next.photos.isNotEmpty() }) }
+        keeper.change { it.copy(round = nextRound(photos, it.decided).takeIf { next -> next.onBoard.isNotEmpty() }) }
     }
 
     /** Records [decision] for the photo [shown]; without a running round there is nothing to decide. */

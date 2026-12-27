@@ -291,6 +291,36 @@ class RoundDoneTest {
         rule.onNodeWithText(count(R.plurals.start_binned_hint, 1)).assertIsDisplayed()
     }
 
+    // Promises 24 and 25: all sorted, back on the start: the chest instead of a round to sort, the Trash
+    // left is named, and its button leads to "Runde geschafft" with exactly those tiles.
+    @Test
+    fun allSortedTheStartLeadsToTheTrashLeft() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        rule.onNodeWithText(text(R.string.round_done_button)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.all_sorted_title)).assertIsDisplayed()
+        rule.onNodeWithText(count(R.plurals.all_sorted_trash_text, 2)).assertIsDisplayed()
+        // The only way on is the Trash button: no "n Fotos sortieren".
+        rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        rule.onNode(hasClickAction() and hasText(count(R.plurals.all_sorted_trash_button, 2))).performClick()
+        rule.waitForIdle()
+
+        tiles().assertCountEquals(2)
+        assertBinButton(2)
+    }
+
+    // Promise 24: all sorted and no Trash left: the chest, and nothing to tap.
+    @Test
+    fun allSortedWithoutTrashTheStartHasNoButton() {
+        finish(Decision.TREASURE, Decision.TREASURE)
+        rule.onNodeWithText(text(R.string.round_done_button)).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(text(R.string.all_sorted_title)).assertIsDisplayed()
+        rule.onAllNodes(hasClickAction()).assertCountEquals(0)
+    }
+
     // Promise 12: turning the phone while the hint shows keeps it; it must not vanish unread.
     @Test
     fun theHintSurvivesTurningThePhone() {
