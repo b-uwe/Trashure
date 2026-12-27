@@ -326,7 +326,7 @@ class PhotoAccessViewModelTest {
 
             vm.startRound()
             advanceUntilIdle()
-            assertEquals(firstRound(photos.photos), vm.round.value)
+            assertEquals(nextRound(photos.photos, emptyMap()), vm.round.value)
 
             vm.leaveRound()
             advanceUntilIdle()

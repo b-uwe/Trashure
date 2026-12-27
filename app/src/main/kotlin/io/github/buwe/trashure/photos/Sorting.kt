@@ -36,7 +36,7 @@ data class Sorting(
     fun toggleLater(tile: Uri): Sorting {
         val toggled = round?.toggleLater(tile)
         if (toggled == null || toggled == round) return this
-        val photo = toggled.photos.first { it.uri == tile }
+        val photo = toggled.onBoard.first { it.uri == tile }
         val decision = toggled.decisions.getValue(tile)
         return Sorting(
             round = toggled,

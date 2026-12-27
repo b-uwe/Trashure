@@ -1,9 +1,7 @@
 package io.github.buwe.trashure.ui.photos
 
-import android.app.Activity
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -33,7 +31,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -72,16 +69,11 @@ fun PhotoAccessRoute(
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
             viewModel.onPermissionResult(activity.hasPhotoAccess(), activity.showsPhotoRationale())
         }
-    // Android's own bin dialog: only "Zulassen" moves photos, and only then does the round end.
-    val binDialog =
-        rememberLauncherForActivityResult(ActivityResultContracts.StartIntentSenderForResult()) {
-            viewModel.trash.result(allowed = it.resultCode == Activity.RESULT_OK)
-        }
-    LaunchedEffect(viewModel, binDialog) {
-        viewModel.trash.dialogs.collect { binDialog.launch(IntentSenderRequest.Builder(it).build()) }
-    }
+    BinDialog(viewModel.trash)
+    val binnedHint = rememberBinnedHint(viewModel.trash)
     val state by viewModel.state.collectAsState()
     val round by viewModel.round.collectAsState()
+    val decided by viewModel.decided.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
@@ -109,18 +101,21 @@ fun PhotoAccessRoute(
         StorageFullScreen(onRetry = viewModel::retrySave)
         return
     }
-    PhotoAccessScreen(
-        state = state,
-        actions = actions,
-        granted = { photos ->
-            FirstRound(
-                photos = photos,
-                round = round,
-                loader = thumbnailLoader,
-                actions = roundActions,
-            )
-        },
-    )
+    BinnedHintBelow(binnedHint) {
+        PhotoAccessScreen(
+            state = state,
+            actions = actions,
+            granted = { photos ->
+                FirstRound(
+                    photos = photos,
+                    decided = decided,
+                    round = round,
+                    loader = thumbnailLoader,
+                    actions = roundActions,
+                )
+            },
+        )
+    }
 }
 
 /** The phone is full: the last step was not saved and only counts once "Nochmal versuchen" saves it. */

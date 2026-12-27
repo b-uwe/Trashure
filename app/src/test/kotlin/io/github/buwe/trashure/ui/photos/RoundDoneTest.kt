@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -41,7 +42,6 @@ import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,12 +64,18 @@ class RoundDoneTest {
 
     private val photoTrash = RecordingPhotoTrash()
 
+    /** Shows the screen; can drop and restore its state, as turning the phone does. */
+    private val restoration by lazy { StateRestorationTester(rule) }
+
     /** What MediaStore lists right now; null until [finish] fills it. */
     private var library: List<Photo>? = null
     private lateinit var viewModel: PhotoAccessViewModel
 
     /** How the user answers Android's dialog. */
     private var answer = Activity.RESULT_OK
+
+    /** What Android really moves to the bin on "Zulassen"; it leaves [library] before the answer. */
+    private var binnedByAndroid: List<Photo> = emptyList()
 
     /** Stands in for Android's dialog: every launch is answered at once with [answer]. */
     private val dialog =
@@ -82,6 +88,7 @@ class RoundDoneTest {
                         input: I,
                         options: ActivityOptionsCompat?,
                     ) {
+                        library = library?.minus(binnedByAndroid.toSet())
                         dispatchResult(requestCode, answer, null)
                     }
                 }
@@ -99,7 +106,7 @@ class RoundDoneTest {
                 photoTrash,
             )
         viewModel.refresh(granted = true, rationale = false)
-        rule.setContent {
+        restoration.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides dialog) {
                 PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = BlankLoader)
             }
@@ -175,7 +182,8 @@ class RoundDoneTest {
         assertNumbers(trash = 2, treasure = 1, later = 1, 0, 2)
     }
 
-    // Every Trash photo and nothing else has a tile, marked as Trash and read out by TalkBack.
+    // Every Trash photo and nothing else has a tile, marked as Trash and read out by TalkBack by its place
+    // among the tiles, not in the round: the Treasure photo between them does not count.
     @Test
     fun eachTrashPhotoHasATile() {
         finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
@@ -186,7 +194,8 @@ class RoundDoneTest {
             val tile = tiles()[i]
             tile.assertIsDisplayed().assertIsOn()
             val description = tile.fetchSemanticsNode().config.getOrNull(SemanticsProperties.ContentDescription)
-            assertTrue(description.orEmpty().any(String::isNotBlank))
+            val place = rule.activity.resources.getQuantityString(R.plurals.round_photo_description, 2, i + 1, 2)
+            assertEquals(listOf(place), description)
         }
         badges().assertCountEquals(0)
         assertBinButton(2)
@@ -259,16 +268,55 @@ class RoundDoneTest {
         assertNumbers(trash = 1, treasure = 1, later = 0, 0)
     }
 
-    // "Zulassen": Android was asked for exactly the Trash photos, then the start shows again.
+    // "Zulassen": Android was asked for exactly the Trash photos, then the start offers the Später photo.
     @Test
     fun allowingTheBinLeadsBackToTheStart() {
-        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
 
         tapBin()
 
         assertEquals(listOf(listOf(photo(0).uri, photo(2).uri)), photoTrash.requests)
         tiles().assertCountEquals(0)
-        rule.onNodeWithText(count(R.plurals.first_start_button, 3)).assertIsDisplayed()
+        rule.onNodeWithText(count(R.plurals.first_start_button, 1)).assertIsDisplayed()
+    }
+
+    // Promise 12: back on the start, the hint names the photos really gone to the bin.
+    @Test
+    fun allowingShowsTheHintWithThePhotosReallyGone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0))
+
+        tapBin()
+
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 1)).assertIsDisplayed()
+    }
+
+    // Promise 12: turning the phone while the hint shows keeps it; it must not vanish unread.
+    @Test
+    fun theHintSurvivesTurningThePhone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0), photo(2))
+        tapBin()
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 2)).assertIsDisplayed()
+
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 2)).assertIsDisplayed()
+    }
+
+    // Promise 12: a hint shown to its end is done; turning the phone afterwards does not bring it back.
+    @Test
+    fun aHintThatRanOutStaysGoneAfterTurningThePhone() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+        binnedByAndroid = listOf(photo(0))
+        tapBin()
+        rule.onNodeWithText(count(R.plurals.start_binned_hint, 1)).assertIsDisplayed()
+
+        rule.mainClock.advanceTimeBy(HINT_RAN_OUT_MILLIS)
+        rule.waitForIdle()
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onAllNodesWithText(count(R.plurals.start_binned_hint, 1)).assertCountEquals(0)
     }
 
     // "Ablehnen": "Runde geschafft" stays as it was, and the button asks Android again.
@@ -297,3 +345,6 @@ private class NeverAsked : AskedStore {
     override var asked = false
     override var sawRationale = false
 }
+
+/** Longer than a short Snackbar shows (4 s), with room for an accessibility stretch. */
+private const val HINT_RAN_OUT_MILLIS = 10_000L

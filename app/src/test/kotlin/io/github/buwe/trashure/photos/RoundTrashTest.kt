@@ -19,7 +19,7 @@ class RoundTrashTest {
 
     /** Photo 0 and 1 Trash, photo 2 Treasure: the round is through. */
     private val done =
-        firstRound(all)
+        nextRound(all, emptyMap())
             .decide(photo(0).uri, Decision.TRASH)
             .decide(photo(1).uri, Decision.TRASH)
             .decide(photo(2).uri, Decision.TREASURE)
@@ -35,7 +35,7 @@ class RoundTrashTest {
     @Test
     fun aLaterPhotoNeverGoesToTheBin() {
         val round =
-            firstRound(all)
+            nextRound(all, emptyMap())
                 .decide(photo(0).uri, Decision.LATER)
                 .decide(photo(1).uri, Decision.TRASH)
                 .decide(photo(2).uri, Decision.LATER)

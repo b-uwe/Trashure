@@ -19,19 +19,19 @@ class RoundTest {
     fun fewPhotosAllGoIntoTheRoundInOrder() {
         val photos = photos(FEW)
 
-        assertEquals(photos, firstRound(photos).photos)
+        assertEquals(photos, nextRound(photos, emptyMap()).photos)
     }
 
     @Test
     fun manyPhotosOnlyTheTenNewestGoIntoTheRound() {
         val photos = photos(MANY)
 
-        assertEquals(photos.take(ROUND), firstRound(photos).photos)
+        assertEquals(photos.take(ROUND), nextRound(photos, emptyMap()).photos)
     }
 
     @Test
     fun aNewRoundShowsTheFirstPhotoAsOneOfN() {
-        val round = firstRound(photos(FEW))
+        val round = nextRound(photos(FEW), emptyMap())
 
         assertEquals(photo(0), round.current)
         assertEquals(1, round.position)
@@ -41,7 +41,7 @@ class RoundTest {
     @Test
     fun aDecisionBelongsToTheShownPhotoAndMovesOn() {
         val round =
-            firstRound(photos(FEW))
+            nextRound(photos(FEW), emptyMap())
                 .decide(photo(0).uri, Decision.TRASH)
                 .decide(photo(1).uri, Decision.TREASURE)
 
@@ -54,7 +54,7 @@ class RoundTest {
     // an unseen photo is never decided.
     @Test
     fun aDecisionForAPhotoNotShownChangesNothing() {
-        val round = firstRound(photos(FEW)).decide(photo(0).uri, Decision.TRASH)
+        val round = nextRound(photos(FEW), emptyMap()).decide(photo(0).uri, Decision.TRASH)
 
         assertEquals(round, round.decide(photo(0).uri, Decision.TREASURE))
         assertEquals(round, round.decide(photo(2).uri, Decision.TRASH))
@@ -63,7 +63,7 @@ class RoundTest {
     // "Later" is a decision as well: the photo is done for this round.
     @Test
     fun laterMovesOnAndIsRemembered() {
-        val round = firstRound(photos(FEW)).decide(photo(0).uri, Decision.LATER)
+        val round = nextRound(photos(FEW), emptyMap()).decide(photo(0).uri, Decision.LATER)
 
         assertEquals(Decision.LATER, round.decisions[photo(0).uri])
         assertEquals(photo(1), round.current)
@@ -73,7 +73,9 @@ class RoundTest {
     @Test
     fun aFinishedRoundStaysAtNOfNAndIgnoresFurtherDecisions() {
         val done =
-            (0 until FEW).fold(firstRound(photos(FEW))) { round, i -> round.decide(photo(i).uri, Decision.TREASURE) }
+            (0 until FEW).fold(nextRound(photos(FEW), emptyMap())) { round, i ->
+                round.decide(photo(i).uri, Decision.TREASURE)
+            }
 
         assertNull(done.current)
         assertEquals(FEW, done.position)
@@ -84,7 +86,7 @@ class RoundTest {
     @Test
     fun aVanishedPhotoLeavesWithItsDecision() {
         val round =
-            firstRound(photos(FEW))
+            nextRound(photos(FEW), emptyMap())
                 .decide(photo(0).uri, Decision.TRASH)
                 .decide(photo(1).uri, Decision.TREASURE)
 
@@ -99,7 +101,7 @@ class RoundTest {
     // The round keeps the photo as it was sorted; later checks compare against exactly that (promise H).
     @Test
     fun reconcilingKeepsThePhotoAsSorted() {
-        val round = firstRound(photos(FEW))
+        val round = nextRound(photos(FEW), emptyMap())
         val changed = photos(FEW).map { it.copy(dateModified = it.dateModified + 1, size = it.size + 1) }
 
         assertEquals(round.photos, round.reconciledWith(changed).photos)
@@ -108,7 +110,7 @@ class RoundTest {
     // Photos that became visible meanwhile do not slip into a running round.
     @Test
     fun reconcilingAddsNoNewPhotos() {
-        val round = firstRound(photos(FEW))
+        val round = nextRound(photos(FEW), emptyMap())
 
         assertEquals(round, round.reconciledWith(photos(MANY)))
     }
@@ -117,7 +119,7 @@ class RoundTest {
     @Test
     fun reconcilingTwiceChangesNothingMore() {
         val once =
-            firstRound(photos(FEW))
+            nextRound(photos(FEW), emptyMap())
                 .decide(photo(0).uri, Decision.TRASH)
                 .reconciledWith(listOf(photo(0), photo(2)))
 
@@ -128,7 +130,7 @@ class RoundTest {
     @Test
     fun aRoundWithoutVisiblePhotosHasNothingToDecide() {
         val empty =
-            firstRound(photos(FEW))
+            nextRound(photos(FEW), emptyMap())
                 .decide(photo(0).uri, Decision.TRASH)
                 .reconciledWith(emptyList())
 

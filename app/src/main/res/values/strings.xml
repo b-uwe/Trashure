@@ -23,6 +23,15 @@
         <item quantity="one">Zuerst nur das neueste Foto. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
         <item quantity="other">Zuerst nur die %d neuesten Fotos. So lernst du, wie es geht.\n\nGelöscht wird nichts ohne deine Bestätigung.</item>
     </plurals>
+    <string name="next_start_title">Weiter geht\'s</string>
+    <plurals name="next_start_text">
+        <item quantity="one">Das nächste Foto, über das du noch nicht entschieden hast. Später-Fotos sind wieder dabei.</item>
+        <item quantity="other">Die nächsten %d Fotos, über die du noch nicht entschieden hast. Später-Fotos sind wieder dabei.</item>
+    </plurals>
+    <plurals name="start_binned_hint">
+        <item quantity="one">%d Foto im Papierkorb. 30 Tage wiederherstellbar.</item>
+        <item quantity="other">%d Fotos im Papierkorb. 30 Tage wiederherstellbar.</item>
+    </plurals>
     <string name="first_start_no_photos">Noch keine Fotos gefunden.</string>
     <plurals name="first_start_button">
         <item quantity="one">%d Foto sortieren</item>

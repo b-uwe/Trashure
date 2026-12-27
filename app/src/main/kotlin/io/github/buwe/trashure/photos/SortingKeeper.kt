@@ -1,5 +1,6 @@
 package io.github.buwe.trashure.photos
 
+import android.net.Uri
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -26,6 +27,11 @@ internal class SortingKeeper(
 
     /** The round as last saved, or null between rounds. */
     val round: StateFlow<Round?> = mutableRound.asStateFlow()
+
+    private val mutableDecided = MutableStateFlow<Map<Uri, Decided>>(emptyMap())
+
+    /** Every decision as last saved, empty until the store is read: what the next round leaves out. */
+    val decided: StateFlow<Map<Uri, Decided>> = mutableDecided.asStateFlow()
 
     private val mutableStorageFull = MutableStateFlow(false)
 
@@ -84,5 +90,6 @@ internal class SortingKeeper(
             mutableStorageFull.value = false
             sorting = after
             mutableRound.value = after.round
+            mutableDecided.value = after.decided
         }
 }

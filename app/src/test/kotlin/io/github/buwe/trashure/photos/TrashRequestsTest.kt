@@ -105,19 +105,6 @@ class TrashRequestsTest {
             assertEquals(1, dialogs.size)
         }
 
-    // Promise 4: a tile tapped to Später stays out of the request.
-    @Test
-    fun aTileTappedToLaterIsNotInTheRequest() =
-        runTest(dispatcher) {
-            val vm = roundDone()
-            vm.toggleLater(photo(0).uri)
-            settle()
-
-            vm.confirmed()
-
-            assertEquals(listOf(listOf(photo(2).uri)), photoTrash.requests)
-        }
-
     // Promise 4: the button right after a tile tap, while the tap is still being saved: still not in the request.
     @Test
     fun aTileTappedJustBeforeTheButtonIsNotInTheRequest() =
@@ -216,6 +203,52 @@ class TrashRequestsTest {
             assertNull(vm.round.value)
             assertNull(sortingStore.sorting.round)
             assertEquals(decided, sortingStore.sorting.decided)
+        }
+
+    // Promise 12: the hint on the start counts the photos really gone to the bin, not those asked for;
+    // with none gone there is no hint.
+    @Test
+    fun theHintCountsOnlyThePhotosReallyInTheBin() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            vm.confirmed()
+            library = { listOf(photo(1), photo(2)) }
+
+            vm.trash.result(allowed = true)
+            settle()
+
+            assertEquals(1, vm.trash.binned.value)
+
+            // Shown to its end: gone for good, a later look at the start does not show it again.
+            vm.trash.binnedShown()
+            assertNull(vm.trash.binned.value)
+        }
+
+    @Test
+    fun withNothingGoneThereIsNoHint() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            vm.confirmed()
+
+            vm.trash.result(allowed = true)
+            settle()
+
+            assertNull(vm.trash.binned.value)
+        }
+
+    // Without a fresh list after "Zulassen" nothing is known to be gone: no hint claims too much, the round ends.
+    @Test
+    fun withoutAFreshListAfterAllowingThereIsNoHint() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            vm.confirmed()
+            library = { throw PhotoLibraryUnavailableException() }
+
+            vm.trash.result(allowed = true)
+            settle()
+
+            assertNull(vm.trash.binned.value)
+            assertNull(vm.round.value)
         }
 
     // Promise 9: "Ablehnen" changes nothing; the user can confirm again and Android asks again.

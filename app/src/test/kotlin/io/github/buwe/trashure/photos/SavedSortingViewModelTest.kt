@@ -30,7 +30,7 @@ import org.junit.runner.RunWith
 @OptIn(ExperimentalCoroutinesApi::class)
 class SavedSortingViewModelTest {
     private val dispatcher = StandardTestDispatcher()
-    private val library = photos(3)
+    private var library = photos(3)
 
     /** Outlives every ViewModel, as the file on the device does. */
     private val sortingStore = MemorySortingStore()
@@ -254,6 +254,43 @@ class SavedSortingViewModelTest {
 
             assertEquals(Decision.TRASH, checkNotNull(vm.round.value).decisions[photo(0).uri])
             assertEquals(entry(0, Decision.TRASH), sortingStore.sorting.decided[photo(0).uri])
+        }
+
+    // Promises 13, 14 and 23: after "Zurück zum Start" the next round brings only new and Später photos,
+    // and its "Runde geschafft" still holds the Trash of the round before.
+    @Test
+    fun theNextRoundBringsOnlyUndecidedPhotosAndKeepsEarlierTrash() =
+        runTest(dispatcher) {
+            val vm = roundDone()
+            vm.tapped(2)
+            vm.leaveRound()
+            advanceUntilIdle()
+            library = photos(4)
+            vm.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            vm.startRound()
+            advanceUntilIdle()
+
+            val round = checkNotNull(vm.round.value)
+            assertEquals(listOf(photo(2), photo(3)), round.photos)
+            assertEquals(listOf(photo(0)), round.carried)
+        }
+
+    // Promise 10: the app ended on "Runde geschafft" or during Android's dialog: the same board comes back.
+    @Test
+    fun aFinishedRoundComesBackWithTheSameTilesAfterTheAppIsClosed() =
+        runTest(dispatcher) {
+            roundDone().tapped(0)
+
+            val reopened = viewModel()
+            reopened.refresh(granted = true, rationale = false)
+            advanceUntilIdle()
+
+            val round = checkNotNull(reopened.round.value)
+            assertNull(round.current)
+            assertEquals(listOf(photo(0), photo(2)), round.tilesIn(library))
+            assertEquals(listOf(photo(2)), round.trashable(library))
         }
 
     // "Zurück zum Start" ends the round; what the tiles changed stays decided.

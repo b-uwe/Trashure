@@ -34,6 +34,9 @@ class PhotoAccessViewModel(
      */
     val round: StateFlow<Round?> = keeper.round
 
+    /** Every decision so far: the start screen counts the photos still open from it. */
+    val decided: StateFlow<Map<Uri, Decided>> = keeper.decided
+
     /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
     val storageFull: StateFlow<Boolean> = keeper.storageFull
 
@@ -96,10 +99,10 @@ class PhotoAccessViewModel(
             }
     }
 
-    /** Starts the first round; without access or without photos there is nothing to sort. */
+    /** Starts the next round; without access or without an open photo there is nothing to sort. */
     fun startRound() {
         val photos = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
-        if (photos.isNotEmpty()) keeper.change { it.copy(round = firstRound(photos)) }
+        keeper.change { it.copy(round = nextRound(photos, it.decided).takeIf { next -> next.photos.isNotEmpty() }) }
     }
 
     /** Records [decision] for the photo [shown]; without a running round there is nothing to decide. */

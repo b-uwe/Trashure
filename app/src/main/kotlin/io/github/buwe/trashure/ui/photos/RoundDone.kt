@@ -245,16 +245,25 @@ private fun Tiles(
     val columns = integerResource(R.integer.done_tile_columns)
     val spacing = dimensionResource(R.dimen.done_tile_spacing)
     Column(verticalArrangement = Arrangement.spacedBy(spacing)) {
-        tiles.chunked(columns).forEach { row ->
+        tiles.withIndex().chunked(columns).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(spacing)) {
-                row.forEach { photo ->
-                    Tile(
-                        round = round,
-                        photo = photo,
-                        loader = loader,
-                        onToggle = { onToggleLater(photo.uri) },
-                        modifier = Modifier.weight(1f),
-                    )
+                row.forEach { (index, photo) ->
+                    Box(Modifier.weight(1f)) {
+                        Tile(
+                            photo = photo,
+                            // Named by its place among the tiles on the screen, a carried one included.
+                            description =
+                                pluralStringResource(
+                                    R.plurals.round_photo_description,
+                                    tiles.size,
+                                    index + 1,
+                                    tiles.size,
+                                ),
+                            trash = photo.uri !in round.takenBack,
+                            loader = loader,
+                            onToggle = { onToggleLater(photo.uri) },
+                        )
+                    }
                 }
                 // Keeps the tiles of a short last row as wide as the others.
                 repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
@@ -266,30 +275,23 @@ private fun Tiles(
 /** A Trash photo; tapped, it stays as Später, dimmed and marked, until a second tap makes it Trash again. */
 @Composable
 private fun Tile(
-    round: Round,
     photo: Photo,
+    description: String,
+    trash: Boolean,
     loader: ThumbnailLoader,
     onToggle: () -> Unit,
-    modifier: Modifier = Modifier,
 ) {
     // Loads about tile-sized: a tile never needs more than its share of the screen width.
     val sizePx = LocalWindowInfo.current.containerSize.width / integerResource(R.integer.done_tile_columns)
     val bitmap by produceState<ImageBitmap?>(initialValue = null, photo, sizePx) {
         value = loader.load(photo.uri, sizePx)?.asImageBitmap()
     }
-    val trash = photo.uri !in round.takenBack
-    val description =
-        pluralStringResource(
-            R.plurals.round_photo_description,
-            round.photos.size,
-            round.photos.indexOf(photo) + 1,
-            round.photos.size,
-        )
     val state = stringResource(if (trash) R.string.done_tile_trash else R.string.round_later)
     val laterAlpha = LocalResources.current.getFloat(R.dimen.done_tile_later_alpha)
     Box(
         modifier =
-            modifier
+            Modifier
+                .fillMaxWidth()
                 .aspectRatio(1f)
                 .clip(RoundedCornerShape(dimensionResource(R.dimen.done_tile_corner_radius)))
                 .background(MaterialTheme.colorScheme.surfaceContainer)

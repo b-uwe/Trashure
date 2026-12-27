@@ -23,6 +23,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,11 +45,12 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Decision
-import io.github.buwe.trashure.photos.FIRST_ROUND_SIZE
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.ThumbnailLoader
+import io.github.buwe.trashure.photos.nextRound
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
@@ -69,33 +71,40 @@ class RoundActions(
 @Composable
 fun FirstRound(
     photos: List<Photo>,
+    decided: Map<Uri, Decided>,
     round: Round?,
     loader: ThumbnailLoader,
     actions: RoundActions,
 ) {
     val current = round?.current
     when {
-        round == null -> FirstStartScreen(photos.size, actions.start)
+        round == null -> StartScreen(photos, decided, actions.start)
         current == null -> RoundDoneScreen(round, photos, loader, actions)
         else -> RoundScreen(round, current, loader, actions)
     }
 }
 
-/** Board 1b: the first round is small on purpose, and the start screen says so. */
+/**
+ * Board 1b: the first round is small on purpose, and the start screen says so; once anything is decided it
+ * offers the next photos still open instead.
+ */
 @Composable
-private fun FirstStartScreen(
-    photoCount: Int,
+private fun StartScreen(
+    photos: List<Photo>,
+    decided: Map<Uri, Decided>,
     onStart: () -> Unit,
 ) {
-    val roundSize = minOf(photoCount, FIRST_ROUND_SIZE)
-    val title = stringResource(R.string.first_start_title)
+    val roundSize = remember(photos, decided) { nextRound(photos, decided).photos.size }
+    val first = decided.isEmpty()
+    val title = stringResource(if (first) R.string.first_start_title else R.string.next_start_title)
     if (roundSize == 0) {
         // Nothing to sort: a button would only lead into an empty round.
         MessageScreen(title = title, text = stringResource(R.string.first_start_no_photos), button = null)
     } else {
+        val text = if (first) R.plurals.first_start_text else R.plurals.next_start_text
         MessageScreen(
             title = title,
-            text = pluralStringResource(R.plurals.first_start_text, roundSize, roundSize),
+            text = pluralStringResource(text, roundSize, roundSize),
             button = MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart),
         )
     }
