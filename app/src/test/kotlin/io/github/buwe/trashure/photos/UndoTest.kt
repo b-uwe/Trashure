@@ -17,10 +17,11 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /**
- * Promises 15 to 21 (PR-8 page, rev 6): "Rückgängig" takes back the last decision of the round, step by step
- * down to photo 1, also after ✕, after the app was ended and after a restart; on "Runde geschafft" it leads
- * back to the last photo of the round. Nothing is deleted on the way, and a step that cannot be saved shows
- * "storage full" instead of looking done.
+ * Promises 15 to 21, 28 and 29 (PR-8 page, rev 12): "Rückgängig" takes back the last decision of the round,
+ * step by step down to photo 1, also after ✕, after the app was ended and after a restart; on "Runde
+ * geschafft" it leads back to the last photo of the round. Nothing is deleted on the way, and a step that
+ * cannot be saved shows "storage full" instead of looking done. ✕ pauses the round: the start offers to go on
+ * at the same place. The app says which decision was taken back.
  *
  * Robolectric only provides android.net.Uri here.
  */
@@ -105,6 +106,7 @@ class UndoTest {
 
             vm.undone()
             vm.undone()
+            vm.steps.undoneShown()
 
             assertEquals(photo(0), vm.round().current)
             assertTrue(vm.round().decisions.isEmpty())
@@ -114,9 +116,101 @@ class UndoTest {
             vm.undone()
             assertEquals(atPhotoOne, sortingStore.sorting)
             assertEquals(photo(0), vm.round().current)
+            // Nothing taken back, so nothing is said.
+            assertNull(vm.steps.undone.value)
         }
 
-    // Decisions outlive their round: a "Rückgängig" arriving after the round was left takes nothing back.
+    // Promises 19, 29 and the class "process death": a round paused with ✕ and the app ended goes on at the same
+    // place, the start names that place, and "Rückgängig" still reaches what was decided before.
+    @Test
+    fun aPausedRoundGoesOnAfterARestartAndItsDecisionsCanBeTakenBack() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            vm.decided(1, Decision.TREASURE)
+            vm.steps.pauseRound()
+            settle()
+            assertNull(vm.round.value)
+            assertEquals(3, vm.paused.value?.position)
+
+            val reopened = opened()
+            assertNull(reopened.round.value)
+            assertEquals(3, reopened.paused.value?.position)
+            reopened.steps.startRound()
+            settle()
+            assertEquals(photo(2), reopened.round().current)
+            assertNull(reopened.paused.value)
+
+            reopened.undone()
+            assertEquals(photo(1), reopened.round().current)
+            assertEquals(setOf(photo(0).uri), sortingStore.sorting.decided.keys)
+        }
+
+    // Promise 19: a paused round whose photos were all deleted meanwhile does not come back empty; the start
+    // no longer offers to go on, and the next start brings a new round of the photos there are now.
+    @Test
+    fun aPausedRoundWhosePhotosAreGoneGivesWayToANewOne() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            vm.steps.pauseRound()
+            settle()
+
+            library = listOf(photo(5))
+            vm.refresh(granted = true, rationale = false)
+            settle()
+            assertNull(vm.paused.value)
+            vm.steps.startRound()
+            settle()
+
+            assertEquals(photo(5), vm.round().current)
+        }
+
+    // Promise 28: the hint belongs to the moment of the step back; after a pause it does not show up again
+    // when the round goes on.
+    @Test
+    fun theHintDoesNotOutliveAPause() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            vm.undone()
+            vm.steps.pauseRound()
+            settle()
+
+            vm.steps.startRound()
+            settle()
+
+            assertNull(vm.steps.undone.value)
+            assertEquals(photo(0), vm.round().current)
+        }
+
+    // Promise 19 and the class "storage error": a pause that cannot be saved does not look saved; "storage full"
+    // shows, and a retry that works saves the round as paused.
+    @Test
+    fun aPauseThatCannotBeSavedShowsStorageFullUntilARetryWorks() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            val saved = sortingStore.sorting
+
+            sortingStore.full = true
+            vm.steps.pauseRound()
+            settle()
+
+            assertTrue(vm.storageFull.value)
+            assertEquals(saved, sortingStore.sorting)
+
+            sortingStore.full = false
+            vm.retrySave()
+            settle()
+
+            assertFalse(vm.storageFull.value)
+            assertTrue(sortingStore.sorting.paused)
+            assertEquals(2, opened().paused.value?.position)
+        }
+
+    // Decisions outlive their round: a "Rückgängig" arriving after the round was left takes nothing back and
+    // says nothing; a round left via "Zurück zum Start" is not offered to go on.
     @Test
     fun undoBetweenRoundsKeepsEveryDecision() =
         runTest(dispatcher) {
@@ -129,6 +223,24 @@ class UndoTest {
             vm.undone()
 
             assertEquals(between, sortingStore.sorting)
+            assertNull(vm.steps.undone.value)
+            assertNull(vm.paused.value)
+        }
+
+    // Promise 28: after "Rückgängig" the app says which decision was taken back, once.
+    @Test
+    fun undoSaysWhichDecisionWasTakenBackOnce() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            vm.decided(1, Decision.TREASURE)
+            assertNull(vm.steps.undone.value)
+
+            vm.undone()
+            assertEquals(Decision.TREASURE, vm.steps.undone.value)
+
+            vm.steps.undoneShown()
+            assertNull(vm.steps.undone.value)
         }
 
     // Promise 18 and the class "process death": a decision taken back stays taken back after the app was
@@ -166,6 +278,7 @@ class UndoTest {
             vm.undone()
 
             assertTrue(vm.storageFull.value)
+            assertNull(vm.steps.undone.value)
             assertEquals(before, vm.round())
             assertEquals(saved, sortingStore.sorting)
 

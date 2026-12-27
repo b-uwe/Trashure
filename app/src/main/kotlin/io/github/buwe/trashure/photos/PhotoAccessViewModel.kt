@@ -34,6 +34,9 @@ class PhotoAccessViewModel(
      */
     val round: StateFlow<Round?> = keeper.round
 
+    /** The round paused with ✕, or null: the start screen then offers to go on where it stopped. */
+    val paused: StateFlow<Round?> = keeper.paused
+
     /** Every decision so far: the start screen counts the photos still open from it. */
     val decided: StateFlow<Map<Uri, Decided>> = keeper.decided
 

@@ -56,6 +56,7 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -166,7 +167,27 @@ class FirstRoundTest {
         rule.waitForIdle()
 
         rule.onAllNodesWithTag(ROUND_PHOTO_TAG).assertCountEquals(0)
-        rule.onNodeWithText(startButton(FEW)).assertExists()
+    }
+
+    // Promise 29: after ✕ the start offers to go on with the paused round instead of a new one and names the
+    // place; going on shows that same photo.
+    @Test
+    fun theStartOffersToGoOnWhereTheRoundWasPaused() {
+        show(FEW)
+        startRound()
+        tap(R.string.round_trash)
+
+        rule.onNodeWithContentDescription(close()).performClick()
+        rule.waitForIdle()
+
+        rule.onAllNodesWithText(startButton(FEW)).assertCountEquals(0)
+        val place = rule.activity.resources.getQuantityString(R.plurals.paused_position, FEW, 2, FEW)
+        rule.onNodeWithText(place, substring = true).assertExists()
+        rule.onNodeWithTag(RESUME_TAG).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithText(progress(2)).assertExists()
+        assertEquals(photo(1), checkNotNull(viewModel.round.value).current)
     }
 
     // The photo to judge must actually be on screen, not just its empty frame.
@@ -236,12 +257,14 @@ class FirstRoundTest {
         rule.onNode(hasProgress).assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(2f / FEW, 0f..1f)))
     }
 
-    // Promises 15 and 17: at photo 1 "Rückgängig" is greyed out; after a decision it brings that photo back.
+    // Promises 15, 17 and 28: at photo 1 "Rückgängig" is greyed out; after a decision it brings that photo back
+    // and says so.
     @Test
     fun undoIsGreyedOutAtPhotoOneAndBringsTheLastPhotoBack() {
         show(FEW)
         startRound()
         rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
+        val placesWithoutHint = labels.map { button(it).getBoundsInRoot() }
 
         tap(R.string.round_trash)
         rule.onNodeWithTag(UNDO_TAG).assertIsEnabled().performClick()
@@ -251,6 +274,33 @@ class FirstRoundTest {
         rule.onNodeWithText(progress(1)).assertExists()
         rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
         assertTrue(checkNotNull(viewModel.round.value).decisions.isEmpty())
+        // Which decision was taken back shows in the hint: the one for Trash, not another.
+        rule.onNodeWithTag(HINT_TAG).assertIsDisplayed()
+        rule.onNodeWithText(rule.activity.getString(R.string.undone_trash)).assertIsDisplayed()
+        // The hint must not push the decisions away from under the thumb.
+        assertEquals(placesWithoutHint, labels.map { button(it).getBoundsInRoot() })
+        // Once run its course the hint goes and does not come back.
+        rule.mainClock.advanceTimeBy(HINT_GONE_MS)
+        rule.waitForIdle()
+        rule.onAllNodesWithText(rule.activity.getString(R.string.undone_trash)).assertCountEquals(0)
+        assertNull(viewModel.steps.undone.value)
+    }
+
+    // Promise 28: the hint names the decision taken back, Treasure and Später alike.
+    @Test
+    fun theHintNamesTheDecisionTakenBack() {
+        show(FEW)
+        startRound()
+
+        for ((button, hint) in listOf(
+            R.string.round_treasure to R.string.undone_treasure,
+            R.string.round_later to R.string.undone_later,
+        )) {
+            tap(button)
+            rule.onNodeWithTag(UNDO_TAG).performClick()
+            rule.waitForIdle()
+            rule.onNodeWithText(rule.activity.getString(hint)).assertIsDisplayed()
+        }
     }
 
     // A double tap before the next photo appears decides only the photo shown; an unseen photo is never decided.
@@ -532,3 +582,6 @@ private class NoStore : AskedStore {
     override var asked = false
     override var sawRationale = false
 }
+
+/** Longer than a short snackbar stays on screen. */
+private const val HINT_GONE_MS = 10_000L

@@ -15,13 +15,19 @@ data class Decided(
 /**
  * Everything the app keeps on the device: the [round] in progress (or null between rounds), every decision ever
  * made in [decided], which outlives its round, and the photos [asked] for in Android's bin dialog until it answers,
- * so the answer still counts them when the app was ended meanwhile.
+ * so the answer still counts them when the app was ended meanwhile. A [paused] round waits behind the start screen
+ * until the next start continues it.
  */
 data class Sorting(
     val round: Round?,
     val decided: Map<Uri, Decided>,
     val asked: List<Uri> = emptyList(),
+    val paused: Boolean = false,
 ) {
+    /** The round on screen: none while [paused]. */
+    val shown: Round?
+        get() = round.takeUnless { paused }
+
     /** Records [decision] for the photo [shown] in the round and among all decisions, as [Round.decide] allows. */
     fun decide(
         shown: Uri,

@@ -44,6 +44,12 @@
         <item quantity="one">%d Trash-Foto ansehen</item>
         <item quantity="other">%d Trash-Fotos ansehen</item>
     </plurals>
+    <string name="paused_title">Runde pausiert</string>
+    <plurals name="paused_position">
+        <item quantity="one">Du bist bei Foto %1$d von %2$d. Deine Entscheidungen sind gemerkt.</item>
+        <item quantity="other">Du bist bei Foto %1$d von %2$d. Deine Entscheidungen sind gemerkt.</item>
+    </plurals>
+    <string name="paused_resume">Runde fortsetzen</string>
     <string name="first_start_no_photos">Noch keine Fotos gefunden.</string>
     <plurals name="first_start_button">
         <item quantity="one">%d Foto sortieren</item>
@@ -59,6 +65,9 @@
     <string name="done_hint">Das kommt in den Papierkorb. Antippen, um ein Foto doch nicht zu löschen (wird Später).</string>
     <string name="done_trash_note">Die Fotos bleiben 30 Tage im Papierkorb des Handys.</string>
     <string name="undo">Rückgängig</string>
+    <string name="undone_trash">Trash zurückgenommen</string>
+    <string name="undone_treasure">Treasure zurückgenommen</string>
+    <string name="undone_later">Später zurückgenommen</string>
     <plurals name="done_trash_button">
         <item quantity="one">%d Foto in den Papierkorb</item>
         <item quantity="other">%d Fotos in den Papierkorb</item>

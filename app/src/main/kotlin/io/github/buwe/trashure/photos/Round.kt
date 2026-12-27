@@ -34,6 +34,10 @@ data class Round(
     val lastDecided: Photo?
         get() = photos.lastOrNull { it.uri in decisions }
 
+    /** What was chosen for [lastDecided] on Board 2: a tile tapped afterwards on "Runde geschafft" was Trash. */
+    val lastChoice: Decision?
+        get() = lastDecided?.let { if (it.uri in takenBack) Decision.TRASH else decisions[it.uri] }
+
     /**
      * Takes back the decision of [lastDecided], a tap on its tile included, so it is [current] again. The tiles
      * tapped for other photos stay as they are; with nothing decided the round stays as it is.

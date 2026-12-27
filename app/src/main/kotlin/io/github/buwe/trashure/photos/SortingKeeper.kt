@@ -25,8 +25,13 @@ internal class SortingKeeper(
 ) {
     private val mutableRound = MutableStateFlow<Round?>(null)
 
-    /** The round as last saved, or null between rounds. */
+    /** The round as last saved, or null between rounds and while it is paused. */
     val round: StateFlow<Round?> = mutableRound.asStateFlow()
+
+    private val mutablePaused = MutableStateFlow<Round?>(null)
+
+    /** The round paused with ✕ as last saved, or null while none is paused. */
+    val paused: StateFlow<Round?> = mutablePaused.asStateFlow()
 
     private val mutableDecided = MutableStateFlow<Map<Uri, Decided>>(emptyMap())
 
@@ -66,7 +71,7 @@ internal class SortingKeeper(
     suspend fun settledRound(): Round? = lock.withLock { mutableRound.value.takeUnless { mutableStorageFull.value } }
 
     /** Back to the start screen; every decision of the round stays. */
-    fun endRound(): Job = change { it.copy(round = null) }
+    fun endRound(): Job = change { it.copy(round = null, paused = false) }
 
     /**
      * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
@@ -111,7 +116,8 @@ internal class SortingKeeper(
             failedChange = { it }
             mutableStorageFull.value = false
             sorting = after
-            mutableRound.value = after.round
+            mutableRound.value = after.shown
+            mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
         }
 }
