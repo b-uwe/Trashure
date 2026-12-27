@@ -34,6 +34,15 @@ data class Sorting(
         )
     }
 
+    /**
+     * Takes back the round's last decision as [Round.undo] does, and among all decisions: the photo is open
+     * again, as if never decided.
+     */
+    fun undo(): Sorting {
+        val photo = round?.lastDecided ?: return this
+        return copy(round = round.undo(), decided = decided - photo.uri)
+    }
+
     /** A tile tapped on "Runde geschafft", as [Round.toggleLater] allows; the decision changes in both places. */
     fun toggleLater(tile: Uri): Sorting {
         val toggled = round?.toggleLater(tile)

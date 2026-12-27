@@ -46,24 +46,18 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
-import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
+import io.github.buwe.trashure.photos.RoundSteps
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.nextRound
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/**
- * What the round's buttons do: start it, decide for the photo shown, leave it, and at its end tap a tile or
- * ask Android to move the Trash photos to its bin.
- */
+/** What the round's buttons do: every step inside the round, and at its end asking Android to bin the Trash. */
 class RoundActions(
-    val start: () -> Unit,
-    val decide: (shown: Uri, decision: Decision) -> Unit,
-    val close: () -> Unit,
-    val toggleLater: (tile: Uri) -> Unit,
+    val steps: RoundSteps,
     val trash: () -> Unit,
 )
 
@@ -78,7 +72,7 @@ fun FirstRound(
 ) {
     val current = round?.current
     when {
-        round == null -> StartScreen(photos, decided, actions.start)
+        round == null -> StartScreen(photos, decided, actions.steps::startRound)
         current == null -> RoundDoneScreen(round, photos, loader, actions)
         else -> RoundScreen(round, current, loader, actions)
     }
@@ -131,7 +125,7 @@ private fun RoundScreen(
                 .padding(dimensionResource(R.dimen.round_padding)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_spacing)),
     ) {
-        RoundHeader(position = position, total = total, onClose = actions.close)
+        RoundHeader(position = position, total = total, onClose = actions.steps::leaveRound)
         RoundPhoto(
             photo = current,
             description = pluralStringResource(R.plurals.round_photo_description, total, position, total),
@@ -139,7 +133,10 @@ private fun RoundScreen(
             modifier = Modifier.weight(1f),
         )
         // Each tap names the photo it was made for, so a tap that arrives after the next photo is ignored.
-        DecisionButtons { decision -> actions.decide(current.uri, decision) }
+        DecisionButtons(
+            onDecide = { decision -> actions.steps.decide(current.uri, decision) },
+            undo = { UndoButton(enabled = round.lastDecided != null, tag = UNDO_TAG, onClick = actions.steps::undo) },
+        )
     }
 }
 

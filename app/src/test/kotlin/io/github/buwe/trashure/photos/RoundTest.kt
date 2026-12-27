@@ -139,6 +139,14 @@ class RoundTest {
         assertEquals(emptyMap<Any, Decision>(), empty.decisions)
     }
 
+    // Promise 17: at photo 1 there is nothing to take back; the round stays as it is.
+    @Test
+    fun atPhotoOneUndoChangesNothing() {
+        val fresh = nextRound(photos(2), emptyMap())
+
+        assertEquals(fresh, fresh.undo())
+    }
+
     private companion object {
         const val FEW = 3
         const val MANY = 12

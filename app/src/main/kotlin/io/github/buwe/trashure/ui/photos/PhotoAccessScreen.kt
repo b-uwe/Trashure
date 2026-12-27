@@ -77,13 +77,7 @@ fun PhotoAccessRoute(
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
-            RoundActions(
-                start = viewModel::startRound,
-                decide = viewModel::decide,
-                close = viewModel::leaveRound,
-                toggleLater = viewModel::toggleLater,
-                trash = viewModel.trash::request,
-            )
+            RoundActions(steps = viewModel.steps, trash = viewModel.trash::request)
         }
     val actions =
         remember(viewModel, appDataReset, launcher) {

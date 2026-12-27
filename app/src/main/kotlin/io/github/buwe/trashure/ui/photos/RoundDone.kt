@@ -94,7 +94,7 @@ internal fun RoundDoneScreen(
         val rows = tiles.withIndex().chunked(integerResource(R.integer.done_tile_columns))
         // Lazy: Trash carried over from earlier rounds has no limit, so only the rows on screen are built and load.
         LazyColumn(modifier = Modifier.weight(1f)) {
-            item { RoundDoneHeader(title, round, visible, hint = tiles.isNotEmpty()) }
+            item { RoundDoneHeader(title, round, visible, hint = tiles.isNotEmpty(), onUndo = actions.steps::undo) }
             itemsIndexed(rows, key = { _, row ->
                 row
                     .first()
@@ -104,7 +104,7 @@ internal fun RoundDoneScreen(
                 val gap = if (index == 0) R.dimen.content_spacing else R.dimen.done_tile_spacing
                 // The hint keeps the header's distance to the first row, the rows the tiles' distance to each other.
                 Box(Modifier.padding(top = dimensionResource(gap))) {
-                    TileRow(round, row, tiles.size, loader, actions.toggleLater)
+                    TileRow(round, row, tiles.size, loader, actions.steps::toggleLater)
                 }
             }
         }
@@ -112,7 +112,7 @@ internal fun RoundDoneScreen(
             TrashButton(trashable.size, actions.trash)
         }
         OutlinedButton(
-            onClick = actions.close,
+            onClick = actions.steps::leaveRound,
             modifier =
                 Modifier
                     .fillMaxWidth()
@@ -230,15 +230,23 @@ private fun RoundNumber(
     }
 }
 
-/** Title, the round's numbers and, with tiles below, the hint how to keep one. */
+/** "Rückgängig" back to the last photo, title, the round's numbers and, with tiles below, how to keep one. */
 @Composable
 private fun RoundDoneHeader(
     title: String,
     round: Round,
     visible: List<Photo>,
     hint: Boolean,
+    onUndo: () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing))) {
+        // Greyed out for a round of only carried Trash: none of its own photos was decided here.
+        UndoButton(
+            enabled = round.lastDecided != null,
+            tag = DONE_UNDO_TAG,
+            onClick = onUndo,
+            modifier = Modifier.align(Alignment.End),
+        )
         Text(
             text = title,
             style = MaterialTheme.typography.headlineMedium,

@@ -43,6 +43,9 @@ class PhotoAccessViewModel(
     /** The bin button on "Runde geschafft" and Android's answer to its dialog. */
     val trash = TrashRequests(photoLibrary, photoTrash, keeper, ioDispatcher, viewModelScope)
 
+    /** The steps inside a round; a new round starts from the photos shown right now. */
+    val steps = RoundSteps(keeper) { (state.value as? PhotoAccessState.Granted)?.photos.orEmpty() }
+
     private var loadJob: Job? = null
 
     fun onRequestStarted() {
@@ -97,30 +100,6 @@ class PhotoAccessViewModel(
                         shown ?: PhotoAccessState.LoadFailed
                     }
             }
-    }
-
-    /** Starts the next round, or with nothing open the Trash left; without either there is nothing to show. */
-    fun startRound() {
-        val photos = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
-        keeper.change { it.copy(round = nextRound(photos, it.decided).takeIf { next -> next.onBoard.isNotEmpty() }) }
-    }
-
-    /** Records [decision] for the photo [shown]; without a running round there is nothing to decide. */
-    fun decide(
-        shown: Uri,
-        decision: Decision,
-    ) {
-        keeper.change { it.decide(shown, decision) }
-    }
-
-    /** Back to the start screen; the decisions of the round stay. */
-    fun leaveRound() {
-        keeper.endRound()
-    }
-
-    /** A tile tapped on "Runde geschafft": Trash becomes Später, a second tap makes it Trash again. */
-    fun toggleLater(tile: Uri) {
-        keeper.change { it.toggleLater(tile) }
     }
 
     /** "Nochmal versuchen": saves the step that failed. */

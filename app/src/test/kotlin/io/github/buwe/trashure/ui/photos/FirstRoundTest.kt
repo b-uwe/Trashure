@@ -18,6 +18,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasAnyDescendant
@@ -234,6 +236,23 @@ class FirstRoundTest {
         rule.onNode(hasProgress).assert(hasProgressBarRangeInfo(ProgressBarRangeInfo(2f / FEW, 0f..1f)))
     }
 
+    // Promises 15 and 17: at photo 1 "Rückgängig" is greyed out; after a decision it brings that photo back.
+    @Test
+    fun undoIsGreyedOutAtPhotoOneAndBringsTheLastPhotoBack() {
+        show(FEW)
+        startRound()
+        rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
+
+        tap(R.string.round_trash)
+        rule.onNodeWithTag(UNDO_TAG).assertIsEnabled().performClick()
+        rule.waitForIdle()
+
+        assertEquals(photo(0).uri, loader.requested.last())
+        rule.onNodeWithText(progress(1)).assertExists()
+        rule.onNodeWithTag(UNDO_TAG).assertIsNotEnabled()
+        assertTrue(checkNotNull(viewModel.round.value).decisions.isEmpty())
+    }
+
     // A double tap before the next photo appears decides only the photo shown; an unseen photo is never decided.
     @Test
     fun aDoubleTapDecidesOnlyTheShownPhoto() {
@@ -391,7 +410,7 @@ class FirstRoundTest {
     @Test
     @Config(qualifiers = "w448dp-h891dp")
     fun onAWideScreenTheButtonsStayApartAndReadable() =
-        assertButtonsApartAndReadable(fontScale = 1f, ButtonLayout.ONE_ROW)
+        assertButtonsApartAndReadable(fontScale = 1f, ButtonLayout.ONE_ROW, undoBetween = true)
 
     @Test
     @Config(qualifiers = "w448dp-h891dp")
@@ -401,6 +420,7 @@ class FirstRoundTest {
     private fun assertButtonsApartAndReadable(
         fontScale: Float,
         expected: ButtonLayout,
+        undoBetween: Boolean = false,
     ) {
         show(FEW, fontScale)
         startRound()
@@ -423,6 +443,7 @@ class FirstRoundTest {
                 else -> null
             }
         assertEquals(expected, actual)
+        assertUndoClearOf(bounds, undoBetween)
         labels.forEach { id ->
             val label = rule.onNodeWithText(rule.activity.getString(id), useUnmergedTree = true).fetchSemanticsNode()
             val layouts = mutableListOf<TextLayoutResult>()
@@ -434,6 +455,21 @@ class FirstRoundTest {
             assertFalse("${text.layoutInput.text} is cut off", text.didOverflowHeight)
             val unclipped = Rect(label.positionInRoot, label.size.toSize())
             assertTrue(button(id).fetchSemanticsNode().boundsInRoot.encloses(unclipped))
+        }
+    }
+
+    // "Rückgängig" is never hit by mistake: it is a full touch target clear of all three decisions; in one row
+    // with room for it, it sits below "Later", between Trash and Treasure.
+    private fun assertUndoClearOf(
+        decisions: List<DpRect>,
+        between: Boolean,
+    ) {
+        val undo = rule.onNodeWithTag(UNDO_TAG).getBoundsInRoot()
+        assertTrue(undo.right - undo.left >= MIN_TOUCH && undo.bottom - undo.top >= MIN_TOUCH)
+        decisions.forEach { rect -> assertFalse("undo overlaps a decision", rect.overlaps(undo)) }
+        if (between) {
+            val (trash, later, treasure) = decisions
+            assertTrue(trash.right <= undo.left && undo.right <= treasure.left && later.bottom <= undo.top)
         }
     }
 

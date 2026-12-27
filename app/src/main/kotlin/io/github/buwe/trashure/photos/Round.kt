@@ -30,6 +30,19 @@ data class Round(
     val position: Int
         get() = minOf(photos.count { it.uri in decisions } + 1, photos.size)
 
+    /** The round's own photo decided last, or null while photo 1 is still open; carried photos never count. */
+    val lastDecided: Photo?
+        get() = photos.lastOrNull { it.uri in decisions }
+
+    /**
+     * Takes back the decision of [lastDecided], a tap on its tile included, so it is [current] again. The tiles
+     * tapped for other photos stay as they are; with nothing decided the round stays as it is.
+     */
+    fun undo(): Round {
+        val photo = lastDecided ?: return this
+        return copy(decisions = decisions - photo.uri, takenBack = takenBack - photo.uri)
+    }
+
     /**
      * Records [decision] for [current] and moves on, but only if [shown] is still that photo: a second tap
      * on a photo already decided must not decide the next one unseen. A finished round stays as it is.

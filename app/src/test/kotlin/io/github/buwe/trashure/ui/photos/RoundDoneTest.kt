@@ -165,6 +165,12 @@ class RoundDoneTest {
 
     private fun tiles() = rule.onAllNodesWithTag(DONE_TILE_TAG)
 
+    /** The tiles start below the title and "Rückgängig"; on a small screen the user scrolls down to them. */
+    private fun scrollToTiles() {
+        rule.onNode(hasScrollToNodeAction()).performScrollToNode(hasTestTag(DONE_TILE_TAG))
+        rule.waitForIdle()
+    }
+
     /** The bin button, showing [n] photos. */
     private fun assertBinButton(n: Int) {
         rule
@@ -199,6 +205,7 @@ class RoundDoneTest {
         finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
 
         rule.onNodeWithText(text(R.string.done_hint)).assertIsDisplayed()
+        scrollToTiles()
         tiles().assertCountEquals(2)
         for (i in 0 until 2) {
             val tile = tiles()[i]
@@ -210,8 +217,8 @@ class RoundDoneTest {
         badges().assertCountEquals(0)
         assertBinButton(2)
         rule.onNodeWithText(text(R.string.done_trash_note)).assertIsDisplayed()
-        // The tiles, the bin button and "Zurück zum Start".
-        rule.onAllNodes(hasClickAction()).assertCountEquals(4)
+        // The tiles, the bin button, "Zurück zum Start" and "Rückgängig".
+        rule.onAllNodes(hasClickAction()).assertCountEquals(5)
         rule.onNode(hasClickAction() and hasText(text(R.string.round_done_button))).assertIsDisplayed()
     }
 
@@ -221,6 +228,7 @@ class RoundDoneTest {
     fun aTappedTileBecomesLaterAndASecondTapMakesItTrashAgain() {
         finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH, Decision.LATER)
 
+        scrollToTiles()
         tiles()[0].performClick()
         rule.waitForIdle()
 
@@ -249,7 +257,7 @@ class RoundDoneTest {
         rule.onAllNodesWithText(text(R.string.done_hint)).assertCountEquals(0)
         assertNumbers(trash = 0, treasure = 2, later = 1)
         rule.onAllNodesWithTag(DONE_TRASH_TAG).assertCountEquals(0)
-        rule.onAllNodes(hasClickAction()).assertCountEquals(1)
+        rule.onAllNodes(hasClickAction() and !hasTestTag(DONE_UNDO_TAG)).assertCountEquals(1)
     }
 
     // Promise 7: deleted in another app meanwhile: its tile goes, and button, number and MB follow at once.
@@ -261,6 +269,7 @@ class RoundDoneTest {
         viewModel.refresh(granted = true, rationale = false)
         rule.waitForIdle()
 
+        scrollToTiles()
         tiles().assertCountEquals(1)
         assertBinButton(1)
         assertNumbers(trash = 1, treasure = 1, later = 0, 2)
@@ -316,6 +325,7 @@ class RoundDoneTest {
         rule.onNode(hasClickAction() and hasText(count(R.plurals.all_sorted_trash_button, 2))).performClick()
         rule.waitForIdle()
 
+        scrollToTiles()
         tiles().assertCountEquals(2)
         assertBinButton(2)
     }
@@ -367,6 +377,7 @@ class RoundDoneTest {
 
         tapBin()
 
+        scrollToTiles()
         tiles().assertCountEquals(2)
         assertBinButton(2)
         tapBin()
@@ -391,6 +402,21 @@ class RoundDoneTest {
         assertEquals(1, photoTrash.requests.size)
         assertEquals(all.map { it.uri }.toSet(), photoTrash.requests.single().toSet())
         assertEquals(MANY, photoTrash.requests.single().size)
+    }
+
+    // Promise 20: "Rückgängig" on "Runde geschafft" leads back to the last photo of the round, open again,
+    // and asks Android nothing.
+    @Test
+    fun undoOnTheFinishedRoundLeadsBackToTheLastPhoto() {
+        finish(Decision.TRASH, Decision.TREASURE, Decision.TRASH)
+
+        rule.onNodeWithTag(DONE_UNDO_TAG).performClick()
+        rule.waitForIdle()
+
+        tiles().assertCountEquals(0)
+        rule.onNodeWithText(text(R.string.round_trash)).assertIsDisplayed()
+        assertEquals(photo(2), checkNotNull(viewModel.round.value).current)
+        assertTrue(photoTrash.requests.isEmpty())
     }
 
     // Turning the phone keeps the place in a long list and a Später tap made down there.

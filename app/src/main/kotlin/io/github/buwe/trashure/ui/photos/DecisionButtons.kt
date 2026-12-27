@@ -32,10 +32,15 @@ import io.github.buwe.trashure.photos.Decision
  * No label ever breaks inside a word and the font is never shrunk, since a large font is the user's own choice.
  * When all three fit side by side, Board 2 holds; when they do not, "Später" moves to a row of its own above,
  * and when even Trash and Treasure do not fit next to each other, all three stand on top of each other.
+ * [undo] stands centred right below "Später": in the single row between Trash and Treasure while it fits there,
+ * else below the row. It never changes the stacking.
  * The buttons never overlap, so a tap always hits the one it aims at.
  */
 @Composable
-internal fun DecisionButtons(onDecide: (Decision) -> Unit) {
+internal fun DecisionButtons(
+    onDecide: (Decision) -> Unit,
+    undo: @Composable () -> Unit,
+) {
     DecisionRow(
         spec =
             DecisionRowSpec(
@@ -64,6 +69,7 @@ internal fun DecisionButtons(onDecide: (Decision) -> Unit) {
                 Text(stringResource(R.string.round_later), textAlign = TextAlign.Center)
             }
         },
+        undo = undo,
         treasure = {
             DecisionButton(
                 label = stringResource(R.string.round_treasure),
@@ -134,18 +140,24 @@ private fun Density.arrange(
     }
 }
 
-/** Lays out [trash], [later] and [treasure] as [DecisionButtons] describes. */
+/** Where [DecisionRow]'s undo comes among its slots, after Trash, "Später" and Treasure. */
+private const val UNDO_SLOT = 3
+
+/** Lays out [trash], [later], [treasure] and [undo] as [DecisionButtons] describes. */
 @Composable
 private fun DecisionRow(
     spec: DecisionRowSpec,
     trash: @Composable () -> Unit,
     later: @Composable () -> Unit,
     treasure: @Composable () -> Unit,
+    undo: @Composable () -> Unit,
 ) {
     Layout(
-        contents = listOf(trash, later, treasure),
+        contents = listOf(trash, later, treasure, undo),
         modifier = Modifier.fillMaxWidth(),
-    ) { (trashSlot, laterSlot, treasureSlot), constraints ->
+    ) { slots, constraints ->
+        val (trashSlot, laterSlot, treasureSlot) = slots
+        val undoSlot = slots[UNDO_SLOT]
         val total = constraints.maxWidth
         val gap = spec.gap.roundToPx()
         val sideWord =
@@ -159,32 +171,41 @@ private fun DecisionRow(
         val trashPlaced = trashSlot.single().measure(fixed(arrangement.side))
         val laterPlaced = laterSlot.single().measure(fixed(arrangement.later))
         val treasurePlaced = treasureSlot.single().measure(fixed(arrangement.side))
+        val undoPlaced = undoSlot.single().measure(Constraints(maxWidth = total, maxHeight = constraints.maxHeight))
+        val undoX = (total - undoPlaced.width) / 2
         val laterX = (total - arrangement.later) / 2
         when (arrangement.stacking) {
             Stacking.ONE_ROW -> {
-                val height = maxOf(trashPlaced.height, laterPlaced.height, treasurePlaced.height)
-                layout(total, height) {
-                    laterPlaced.place(laterX, (height - laterPlaced.height) / 2)
+                // Between the sides, so the photo keeps its height; only when too narrow there, a row of its own.
+                val inMiddle = undoPlaced.width <= total - 2 * (arrangement.side + gap)
+                val middleHeight = laterPlaced.height + if (inMiddle) undoPlaced.height else 0
+                val height = maxOf(trashPlaced.height, middleHeight, treasurePlaced.height)
+                val laterY = (height - middleHeight) / 2
+                layout(total, height + if (inMiddle) 0 else undoPlaced.height) {
+                    laterPlaced.place(laterX, laterY)
                     trashPlaced.place(0, (height - trashPlaced.height) / 2)
                     treasurePlaced.place(total - arrangement.side, (height - treasurePlaced.height) / 2)
+                    undoPlaced.place(undoX, if (inMiddle) laterY + laterPlaced.height else height)
                 }
             }
 
             Stacking.LATER_ON_TOP -> {
-                val sidesTop = laterPlaced.height + gap
+                val sidesTop = laterPlaced.height + undoPlaced.height + gap
                 val sidesHeight = maxOf(trashPlaced.height, treasurePlaced.height)
                 layout(total, sidesTop + sidesHeight) {
                     laterPlaced.place(laterX, 0)
+                    undoPlaced.place(undoX, laterPlaced.height)
                     trashPlaced.place(0, sidesTop + (sidesHeight - trashPlaced.height) / 2)
                     treasurePlaced.place(total - arrangement.side, sidesTop + (sidesHeight - treasurePlaced.height) / 2)
                 }
             }
 
             Stacking.COLUMN -> {
-                val trashTop = laterPlaced.height + gap
+                val trashTop = laterPlaced.height + undoPlaced.height + gap
                 val treasureTop = trashTop + trashPlaced.height + gap
                 layout(total, treasureTop + treasurePlaced.height) {
                     laterPlaced.place(0, 0)
+                    undoPlaced.place(undoX, laterPlaced.height)
                     trashPlaced.place(0, trashTop)
                     treasurePlaced.place(0, treasureTop)
                 }

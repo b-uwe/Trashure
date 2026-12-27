@@ -55,10 +55,10 @@ class TrashRequestsTest {
         collectDialogs(vm)
         vm.refresh(granted = true, rationale = false)
         settle()
-        vm.startRound()
+        vm.steps.startRound()
         settle()
         listOf(Decision.TRASH, Decision.TREASURE, Decision.TRASH).forEachIndexed { id, decision ->
-            vm.decide(photo(id).uri, decision)
+            vm.steps.decide(photo(id).uri, decision)
             settle()
         }
         checkNotNull(vm.round.value).also { check(it.current == null) }
@@ -112,7 +112,7 @@ class TrashRequestsTest {
         runTest(dispatcher) {
             val vm = roundDone()
 
-            vm.toggleLater(photo(0).uri)
+            vm.steps.toggleLater(photo(0).uri)
             vm.trash.request()
             settle()
 
@@ -128,7 +128,7 @@ class TrashRequestsTest {
             library = {
                 if (!tapped) {
                     tapped = true
-                    vm.toggleLater(photo(0).uri)
+                    vm.steps.toggleLater(photo(0).uri)
                 }
                 photos(FEW)
             }
@@ -144,7 +144,7 @@ class TrashRequestsTest {
         runTest(dispatcher) {
             val vm = roundDone()
             sortingStore.full = true
-            vm.toggleLater(photo(0).uri)
+            vm.steps.toggleLater(photo(0).uri)
             settle()
 
             vm.confirmed()
@@ -383,9 +383,9 @@ class TrashRequestsTest {
             collectDialogs(vm)
             vm.refresh(granted = true, rationale = false)
             settle()
-            vm.startRound()
+            vm.steps.startRound()
             settle()
-            vm.decide(photo(0).uri, Decision.TRASH)
+            vm.steps.decide(photo(0).uri, Decision.TRASH)
             settle()
 
             vm.confirmed()
