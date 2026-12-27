@@ -160,6 +160,8 @@ class UndoTest {
             vm.refresh(granted = true, rationale = false)
             settle()
             assertNull(vm.paused.value)
+            // Nothing paused is kept without a round: no later start can come up paused.
+            assertFalse(sortingStore.sorting.paused)
             vm.steps.startRound()
             settle()
 
@@ -182,6 +184,27 @@ class UndoTest {
 
             assertNull(vm.steps.undone.value)
             assertEquals(photo(0), vm.round().current)
+        }
+
+    // Promise 28: a hint "… zurückgenommen" never shows in a round where nothing was taken back: deciding on
+    // after "Rückgängig" ends it, before it ran its course, and the next round does not inherit it.
+    @Test
+    fun theHintOfAnUndoEndsWithTheNextDecision() =
+        runTest(dispatcher) {
+            val vm = roundRunning()
+            vm.decided(0, Decision.TRASH)
+            vm.undone()
+
+            vm.decided(0, Decision.TRASH)
+            assertNull(vm.steps.undone.value)
+            vm.decided(1, Decision.TREASURE)
+            vm.decided(2, Decision.TREASURE)
+            vm.steps.leaveRound()
+            settle()
+            vm.steps.startRound()
+            settle()
+
+            assertNull(vm.steps.undone.value)
         }
 
     // Promise 19 and the class "storage error": a pause that cannot be saved does not look saved; "storage full"

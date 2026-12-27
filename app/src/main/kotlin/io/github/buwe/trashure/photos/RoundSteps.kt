@@ -40,6 +40,8 @@ class RoundSteps internal constructor(
         shown: Uri,
         decision: Decision,
     ) {
+        // The hint belongs to the photo opened again; once decided anew, it would name another photo.
+        mutableUndone.value = null
         keeper.change { it.decide(shown, decision) }
     }
 

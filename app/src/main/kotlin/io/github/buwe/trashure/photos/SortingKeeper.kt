@@ -71,7 +71,7 @@ internal class SortingKeeper(
     suspend fun settledRound(): Round? = lock.withLock { mutableRound.value.takeUnless { mutableStorageFull.value } }
 
     /** Back to the start screen; every decision of the round stays. */
-    fun endRound(): Job = change { it.copy(round = null, paused = false) }
+    fun endRound(): Job = change { it.copy(round = null) }
 
     /**
      * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
@@ -104,7 +104,8 @@ internal class SortingKeeper(
             // The first change reads the store; a finished round comes back as "Runde geschafft".
             val before = sorting ?: withContext(ioDispatcher) { store.load() }
             sorting = before
-            val after = change(before)
+            // Only a round can be paused: however a change ends the round, the pause ends with it.
+            val after = change(before).let { if (it.round == null) it.copy(paused = false) else it }
             try {
                 if (after != before) withContext(ioDispatcher) { store.save(after) }
             } catch (_: IOException) {
