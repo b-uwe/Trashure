@@ -11,7 +11,9 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION]. A [ROUND] line ([PAUSED] once paused) follows if a round is in progress,
+ * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with the
+ * folder's name percent-encoded after a tab, so any name keeps its tabs and line breaks. A [ROUND] line
+ * ([PAUSED] once paused) follows if a round is in progress,
  * then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one
  * [CARRIED] record per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one
  * [ASKED] record per photo of an open bin dialog and one [DECIDED] record per decision, each
@@ -70,6 +72,8 @@ class FileSortingStore(
     private companion object {
         /** A file of another version is not guessed at: it counts as nothing sorted. */
         const val VERSION = "1"
+        const val GOAL_ANY = "goal-any"
+        const val GOAL_FOLDER = "goal-folder"
         const val ROUND = "round"
         const val PAUSED = "paused-round"
         const val PHOTO = "photo"
@@ -90,6 +94,10 @@ class FileSortingStore(
         fun format(sorting: Sorting): String =
             buildList {
                 add(VERSION)
+                sorting.goal?.let { goal ->
+                    val folder = goal.folder
+                    add(if (folder == null) GOAL_ANY else GOAL_FOLDER + SEPARATOR + Uri.encode(folder))
+                }
                 sorting.round?.let { round ->
                     add(if (sorting.paused) PAUSED else ROUND)
                     round.carried.forEach {
@@ -121,7 +129,8 @@ class FileSortingStore(
         /** The sorting in [lines]; throws [IllegalArgumentException] unless they are a file of this [VERSION]. */
         fun parse(lines: List<String>): Sorting {
             require(lines.first() == VERSION) { "Not a file of version $VERSION" }
-            val body = lines.drop(1)
+            val goal = lines.getOrNull(1)?.toGoal()
+            val body = lines.drop(if (goal == null) 1 else 2)
             val paused = body.firstOrNull() == PAUSED
             val hasRound = paused || body.firstOrNull() == ROUND
             val records = body.drop(if (hasRound) 1 else 0).map { it.toRecord() }
@@ -143,7 +152,18 @@ class FileSortingStore(
                 // A file from before the bin dialog was kept has no such record: nothing asked.
                 asked = records.filterIsInstance<Record.Asked>().map { it.uri },
                 paused = paused,
+                goal = goal,
             )
+        }
+
+        /** The goal this line holds, or null if it holds none. */
+        fun String.toGoal(): Goal? {
+            val fields = split(SEPARATOR)
+            return when (fields.first()) {
+                GOAL_ANY -> Goal()
+                GOAL_FOLDER -> Goal(folder = Uri.decode(fields.last()))
+                else -> null
+            }
         }
 
         /** One record; throws [IllegalArgumentException] if it is not one this [VERSION] writes. */

@@ -24,8 +24,11 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -48,6 +51,8 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
+import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.RoundSteps
@@ -60,10 +65,20 @@ const val RESUME_TAG = "resume"
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
 
-/** What the round's buttons do: every step inside the round, and at its end asking Android to bin the Trash. */
+/**
+ * What the buttons do: every step inside the round, at its end asking Android to bin the Trash, and on the start
+ * screen saving or removing the goal.
+ */
 class RoundActions(
     val steps: RoundSteps,
     val trash: () -> Unit,
+    val goals: GoalSteps,
+)
+
+/** What the start screen counts from: every decision so far, and the goal the next round follows, if any. */
+class Progress(
+    val decided: Map<Uri, Decided>,
+    val goal: Goal?,
 )
 
 /** The round on screen, if any, and the round paused with ✕, if any; never both at once. */
@@ -79,7 +94,7 @@ class Rounds(
 @Composable
 fun FirstRound(
     photos: List<Photo>,
-    decided: Map<Uri, Decided>,
+    progress: Progress,
     rounds: Rounds,
     loader: ThumbnailLoader,
     actions: RoundActions,
@@ -89,7 +104,7 @@ fun FirstRound(
     val current = round?.current
     when {
         round == null && paused != null -> PausedScreen(paused, actions.steps::startRound)
-        round == null -> StartScreen(photos, decided, actions.steps::startRound)
+        round == null -> StartScreen(photos, progress, actions)
         current == null -> RoundDoneScreen(round, photos, loader, actions)
         else -> RoundScreen(round, current, loader, actions)
     }
@@ -102,25 +117,57 @@ fun FirstRound(
 @Composable
 private fun StartScreen(
     photos: List<Photo>,
-    decided: Map<Uri, Decided>,
-    onStart: () -> Unit,
+    progress: Progress,
+    actions: RoundActions,
 ) {
-    val next = remember(photos, decided) { nextRound(photos, decided) }
+    var newGoal by rememberSaveable { mutableStateOf(false) }
+    if (newGoal) {
+        NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
+            actions.goals.save(it)
+            newGoal = false
+        }, onBack = { newGoal = false })
+        return
+    }
+    val decided = progress.decided
+    val goal = progress.goal
+    val onStart = actions.steps::startRound
+    val next = remember(photos, decided, goal) { nextRound(photos, decided, goal) }
     val roundSize = next.photos.size
     val first = decided.isEmpty()
-    val title = stringResource(if (first) R.string.first_start_title else R.string.next_start_title)
+    // A goal with photos left gives the round; done or empty, the next photos come in order (B, in 1b).
+    val goalOpen = remember(photos, decided, goal) { goal?.open(photos, decided).orEmpty() }
+    val ofGoal = goal.takeIf { goalOpen.isNotEmpty() }
     if (roundSize == 0 && !first) {
         AllSortedScreen(trash = next.carried.size, onShowTrash = onStart)
-    } else if (roundSize == 0) {
-        // Nothing to sort: a button would only lead into an empty round.
-        MessageScreen(title = title, text = stringResource(R.string.first_start_no_photos), button = null)
-    } else {
-        val text = if (first) R.plurals.first_start_text else R.plurals.next_start_text
-        MessageScreen(
-            title = title,
-            text = pluralStringResource(text, roundSize, roundSize),
-            button = MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart),
-        )
+        return
+    }
+    val title =
+        when {
+            ofGoal != null -> goalName(ofGoal)
+            first -> stringResource(R.string.first_start_title)
+            else -> stringResource(R.string.next_start_title)
+        }
+    val text =
+        when {
+            // Nothing to sort: a button would only lead into an empty round.
+            roundSize == 0 -> stringResource(R.string.first_start_no_photos)
+
+            ofGoal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
+
+            first -> pluralStringResource(R.plurals.first_start_text, roundSize, roundSize)
+
+            else -> pluralStringResource(R.plurals.next_start_text, roundSize, roundSize)
+        }
+    val button =
+        MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart)
+    MessageFrame(
+        paneTitle = null,
+        // Without photos a goal could hold none: no way into a goal either.
+        above = {
+            if (roundSize > 0) MyGoals(goal, onNew = { newGoal = true }, onRemove = { actions.goals.remove() })
+        },
+    ) {
+        MessageCard(title = title, text = text, hint = null, button = button.takeIf { roundSize > 0 })
     }
 }
 

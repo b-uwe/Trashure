@@ -56,6 +56,26 @@
         <item quantity="other">%d Fotos sortieren</item>
     </plurals>
 
+    <string name="goals_title">Meine Ziele</string>
+    <string name="goals_none">Noch kein Ziel. Ohne Ziel kommen die Fotos wie heute der Reihe nach, 10 pro Runde.</string>
+    <string name="goals_new">+ Neues Ziel</string>
+    <string name="goal_menu">Optionen für dieses Ziel</string>
+    <string name="goal_remove">Ziel entfernen</string>
+    <string name="goal_any">Alle Fotos</string>
+    <string name="new_goal_title">Neues Ziel</string>
+    <string name="new_goal_back">Zurück zum Start</string>
+    <string name="new_goal_what">Was? (Ordner auf dem Handy)</string>
+    <string name="new_goal_any">Alle</string>
+    <plurals name="new_goal_count">
+        <item quantity="one">%d Foto, über das du noch nicht entschieden hast</item>
+        <item quantity="other">%d Fotos, über die du noch nicht entschieden hast</item>
+    </plurals>
+    <string name="new_goal_save">Ziel speichern</string>
+    <plurals name="goal_start_text">
+        <item quantity="one">%d Foto bis zum Ziel.</item>
+        <item quantity="other">%d Fotos bis zum Ziel.</item>
+    </plurals>
+
     <string name="round_close">Pause, zurück zum Start</string>
     <string name="round_trash">Trash</string>
     <string name="round_treasure">Treasure</string>

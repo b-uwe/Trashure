@@ -79,9 +79,19 @@ class MediaStorePhotoLibraryTest {
     // Modification date and size are what later proves a photo unchanged before it is trashed (promise H).
     @Test
     fun eachPhotoCarriesItsModificationDateAndSize() {
-        val result = photosFrom(listOf(Row(7, taken = 1L, modified = 1_700_000_123L, size = 4_567_890L)))
+        val result = photosFrom(listOf(Row(7, taken = 1L, modified = 1_700_000_123L, size = 4_567_890L))).single()
 
-        assertEquals(listOf(Photo(uris(7).single(), dateModified = 1_700_000_123L, size = 4_567_890L)), result)
+        assertEquals(uris(7).single(), result.uri)
+        assertEquals(1_700_000_123L, result.dateModified)
+        assertEquals(4_567_890L, result.size)
+    }
+
+    // PR 9, promise 2: a goal by Was needs each photo's folder; a photo in no folder has none.
+    @Test
+    fun eachPhotoCarriesItsFolder() {
+        val result = photosFrom(listOf(Row(1, taken = 2L, folder = "Camera"), Row(2, taken = 1L)))
+
+        assertEquals(listOf("Camera", null), result.map { it.folder })
     }
 
     // MediaStore may answer null (e.g. while the media provider restarts): that is no empty gallery.
@@ -127,7 +137,15 @@ class MediaStorePhotoLibraryTest {
     }
 
     private companion object {
-        val COLUMNS = arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED, Media.SIZE)
+        val COLUMNS =
+            arrayOf(
+                Media._ID,
+                Media.DATE_TAKEN,
+                Media.DATE_ADDED,
+                Media.DATE_MODIFIED,
+                Media.SIZE,
+                Media.BUCKET_DISPLAY_NAME,
+            )
     }
 }
 
@@ -137,6 +155,7 @@ private class Row(
     val added: Long = 0L,
     val modified: Long = 0L,
     val size: Long = 0L,
+    val folder: String? = null,
 )
 
 private class FakeImages(
@@ -168,6 +187,7 @@ private class FakeImages(
                             Media.DATE_ADDED to row.added,
                             Media.DATE_MODIFIED to row.modified,
                             Media.SIZE to row.size,
+                            Media.BUCKET_DISPLAY_NAME to row.folder,
                         )
                     addRow(columns.map { column -> values[column] })
                 }

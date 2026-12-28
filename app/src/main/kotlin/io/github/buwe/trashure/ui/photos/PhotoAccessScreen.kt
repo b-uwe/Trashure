@@ -21,9 +21,7 @@ import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
@@ -76,10 +74,11 @@ fun PhotoAccessRoute(
     val round by viewModel.round.collectAsState()
     val paused by viewModel.paused.collectAsState()
     val decided by viewModel.decided.collectAsState()
+    val goal by viewModel.goal.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
-            RoundActions(steps = viewModel.steps, trash = viewModel.trash::request)
+            RoundActions(steps = viewModel.steps, trash = viewModel.trash::request, goals = viewModel.goals)
         }
     val actions =
         remember(viewModel, appDataReset, launcher) {
@@ -104,7 +103,7 @@ fun PhotoAccessRoute(
             granted = { photos ->
                 FirstRound(
                     photos = photos,
-                    decided = decided,
+                    progress = Progress(decided, goal),
                     rounds = Rounds(running = round, paused = paused),
                     loader = thumbnailLoader,
                     actions = roundActions,
@@ -230,32 +229,32 @@ internal fun MessageScreen(
     hint: String? = null,
     announceTitle: Boolean = false,
 ) {
+    // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
+    // reads its title when it appears. A live region would stay silent, as the node is new.
+    MessageFrame(paneTitle = title.takeIf { announceTitle }) {
+        MessageCard(title = title, text = text, hint = hint, button = button)
+    }
+}
+
+/** The layout of [MessageScreen]: app header on top, [above] below it, the [card] in the thumb zone. */
+@Composable
+internal fun MessageFrame(
+    paneTitle: String?,
+    above: @Composable () -> Unit = {},
+    card: @Composable () -> Unit,
+) {
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
-                // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
-                // reads its title when it appears. A live region would stay silent, as the node is new.
-                .semantics { if (announceTitle) paneTitle = title }
+                .semantics { if (paneTitle != null) this.paneTitle = paneTitle }
                 .windowInsetsPadding(
                     WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal),
                 ),
     ) {
         AppHeader()
         HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        // fillMaxSize before verticalScroll keeps the viewport height as minimum, so Arrangement.Bottom
-        // puts the card at the bottom while large fonts can still scroll everything into view.
-        Column(
-            modifier =
-                Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                    .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
-            verticalArrangement = Arrangement.Bottom,
-        ) {
-            MessageCard(title = title, text = text, hint = hint, button = button)
-        }
+        BelowHeader(above, card)
     }
 }
 
@@ -298,11 +297,12 @@ private fun AppLogo() {
 }
 
 @Composable
-private fun MessageCard(
+internal fun MessageCard(
     title: String,
     text: String,
     hint: String?,
     button: MessageButton?,
+    textTag: String? = null,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -324,7 +324,12 @@ private fun MessageCard(
                 textAlign = TextAlign.Center,
                 modifier = Modifier.semantics { heading() },
             )
-            Text(text = text, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+                modifier = if (textTag == null) Modifier else Modifier.testTag(textTag),
+            )
             hint?.let {
                 Text(
                     text = it,

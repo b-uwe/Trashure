@@ -8,7 +8,8 @@ import android.database.SQLException
 import android.database.StaleDataException
 import android.provider.MediaStore.Images.Media
 
-private val PROJECTION = arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED, Media.SIZE)
+private val PROJECTION =
+    arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED, Media.SIZE, Media.BUCKET_DISPLAY_NAME)
 private const val MILLIS_PER_SECOND = 1_000L
 
 fun interface PhotoLibrary {
@@ -26,7 +27,7 @@ class PhotoLibraryUnavailableException(
 
 /**
  * Lists the images MediaStore lets the app see. MediaStore's defaults already leave out videos,
- * trashed and pending items. Only ids, dates and sizes are read, never paths or image data;
+ * trashed and pending items. Only ids, dates, sizes and folder names are read, never paths or image data;
  * the capture dates live only until the list is sorted.
  */
 class MediaStorePhotoLibrary(
@@ -66,6 +67,7 @@ class MediaStorePhotoLibrary(
                         uri = ContentUris.withAppendedId(Media.EXTERNAL_CONTENT_URI, row.id),
                         dateModified = row.dateModified,
                         size = row.size,
+                        folder = row.folder,
                     )
                 }
         }
@@ -76,6 +78,7 @@ class MediaStorePhotoLibrary(
         val sortKeyMillis: Long,
         val dateModified: Long,
         val size: Long,
+        val folder: String?,
     )
 
     private fun Cursor.readRows(): List<Row> {
@@ -84,13 +87,14 @@ class MediaStorePhotoLibrary(
         val added = getColumnIndexOrThrow(Media.DATE_ADDED)
         val modified = getColumnIndexOrThrow(Media.DATE_MODIFIED)
         val size = getColumnIndexOrThrow(Media.SIZE)
+        val folder = getColumnIndexOrThrow(Media.BUCKET_DISPLAY_NAME)
         val rows = ArrayList<Row>(count)
         while (moveToNext()) {
             // DATE_TAKEN counts milliseconds and may be missing (null or 0);
             // DATE_ADDED counts seconds, so it is scaled to the same unit.
             val takenMillis = getLong(taken)
             val sortKey = if (takenMillis > 0) takenMillis else getLong(added) * MILLIS_PER_SECOND
-            rows += Row(getLong(id), sortKey, getLong(modified), getLong(size))
+            rows += Row(getLong(id), sortKey, getLong(modified), getLong(size), getString(folder))
         }
         return rows
     }

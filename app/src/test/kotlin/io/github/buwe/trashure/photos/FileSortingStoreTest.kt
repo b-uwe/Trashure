@@ -84,6 +84,46 @@ class FileSortingStoreTest {
         assertEquals(paused, store().load())
     }
 
+    // PR 9, promises 5 and 3: the goal and its round of the whole goal come back after the app was ended,
+    // also with many photos; a folder's name comes back exactly as the phone names it, whatever it contains.
+    @Test
+    fun aGoalAndItsRoundComeBackAfterARestart() {
+        val whole = photos(GOAL_ROUND)
+        listOf(Goal(folder = ODD_FOLDER), Goal()).forEach { goal ->
+            val saved =
+                sorting.copy(
+                    round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH)),
+                    goal = goal,
+                    paused = true,
+                )
+            store().save(saved)
+
+            assertEquals(saved, store().load())
+        }
+    }
+
+    // D before anything was sorted: a goal saved and removed again stays removed after a restart.
+    @Test
+    fun aGoalRemovedBeforeAnySortingStaysRemovedAfterARestart() {
+        store().save(Sorting.EMPTY.copy(goal = Goal(folder = ODD_FOLDER)))
+        store().save(Sorting.EMPTY)
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    // Process death with photos in a folder: Trash decided before the app was ended still shows on
+    // "Runde geschafft" and goes into the delete request afterwards, for the library lists them with their folder.
+    @Test
+    fun trashInAFolderIsStillBinnedAfterARestart() {
+        val inCamera = photos(2).map { it.copy(folder = ODD_FOLDER) }
+        val round = Round(photos = inCamera, decisions = mapOf(inCamera[0].uri to Decision.TRASH))
+        store().save(sorting.copy(round = round))
+
+        val restored = store().load().round
+        assertEquals(listOf(inCamera[0].uri), restored?.trashable(inCamera)?.map { it.uri })
+        assertEquals(listOf(inCamera[0].uri), restored?.tilesIn(inCamera)?.map { it.uri })
+    }
+
     // Ended on "Runde geschafft" after a tile tap: the same tiles come back, the tapped one still Später.
     @Test
     fun aTakenBackTileComesBackAfterARestart() {
@@ -198,6 +238,8 @@ class FileSortingStoreTest {
         /** Far more Trash carried over than one round holds. */
         const val MANY_CARRIED = 310
         const val PAUSED_ROUND = 10
+        const val GOAL_ROUND = 1000
+        const val ODD_FOLDER = "Urlaub, Rom; 50% \"best\"\n2. Teil | ü"
     }
 
     private fun decided(
