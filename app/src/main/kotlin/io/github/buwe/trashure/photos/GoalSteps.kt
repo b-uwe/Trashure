@@ -3,8 +3,8 @@ package io.github.buwe.trashure.photos
 import kotlinx.coroutines.Job
 
 /**
- * Saving and removing the goal. Each step is saved by [keeper] before it counts; neither touches the round, a
- * paused one included, nor any decision.
+ * Saving and removing the goal. Each step is saved by [keeper] before it counts; neither changes a decision. Only
+ * removing the goal in a pause touches the round: it ends there.
  */
 class GoalSteps internal constructor(
     private val keeper: SortingKeeper,
@@ -16,6 +16,25 @@ class GoalSteps internal constructor(
     /** "Ziel speichern": the next round follows [goal]. */
     fun save(goal: Goal): Job = keeper.change { it.copy(goal = goal) }
 
-    /** "Ziel entfernen": the next round takes the next photos in order again. */
-    fun remove(): Job = keeper.change { it.copy(goal = null) }
+    /**
+     * "Ziel entfernen", offered only while no round is on screen: the next round takes the next photos in order
+     * again. A paused round started for the goal ends as any round does, on "Runde geschafft" with what was
+     * decided so far ([endedEarly]); one started before the goal stays paused.
+     */
+    fun remove(): Job =
+        keeper.change {
+            val round = it.round
+            if (round?.goal == null) {
+                it.copy(goal = null)
+            } else {
+                it.copy(goal = null, round = round.endedEarly(), paused = false)
+            }
+        }
 }
+
+/**
+ * The round through at once, as "Ziel entfernen" in a pause ends it: only the photos decided so far stay, the
+ * others get no decision and stay open for a later round. Null if nothing would be left on "Runde geschafft".
+ */
+private fun Round.endedEarly(): Round? =
+    copy(photos = photos.filter { it.uri in decisions }).takeIf { it.onBoard.isNotEmpty() }

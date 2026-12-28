@@ -13,8 +13,9 @@ import java.io.IOException
  *
  * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with the
  * folder's name percent-encoded after a tab, so any name keeps its tabs and line breaks. A [ROUND] line
- * ([PAUSED] once paused) follows if a round is in progress,
- * then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one
+ * ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any, as a
+ * line of the same form, then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on
+ * "Runde geschafft"), one
  * [CARRIED] record per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one
  * [ASKED] record per photo of an open bin dialog and one [DECIDED] record per decision, each
  * "kind uri decision date size", separated by tabs; an [ASKED] record holds placeholders for decision, date and
@@ -94,12 +95,10 @@ class FileSortingStore(
         fun format(sorting: Sorting): String =
             buildList {
                 add(VERSION)
-                sorting.goal?.let { goal ->
-                    val folder = goal.folder
-                    add(if (folder == null) GOAL_ANY else GOAL_FOLDER + SEPARATOR + Uri.encode(folder))
-                }
+                sorting.goal?.let { add(it.toLine()) }
                 sorting.round?.let { round ->
                     add(if (sorting.paused) PAUSED else ROUND)
+                    round.goal?.let { add(it.toLine()) }
                     round.carried.forEach {
                         val kind = if (it.uri in round.takenBack) CARRIED_TAKEN_BACK else CARRIED
                         add(record(kind, it, round.decisions[it.uri]))
@@ -114,6 +113,12 @@ class FileSortingStore(
                     add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
                 }
             }.joinToString("\n")
+
+        /** The line [toGoal] reads back as this goal. */
+        fun Goal.toLine(): String {
+            val folder = folder
+            return if (folder == null) GOAL_ANY else GOAL_FOLDER + SEPARATOR + Uri.encode(folder)
+        }
 
         fun record(
             kind: String,
@@ -133,7 +138,10 @@ class FileSortingStore(
             val body = lines.drop(if (goal == null) 1 else 2)
             val paused = body.firstOrNull() == PAUSED
             val hasRound = paused || body.firstOrNull() == ROUND
-            val records = body.drop(if (hasRound) 1 else 0).map { it.toRecord() }
+            val afterRound = body.drop(if (hasRound) 1 else 0)
+            // Only a round's goal can stand here: the goal for the next rounds came before the round.
+            val roundGoal = afterRound.firstOrNull()?.toGoal()
+            val records = afterRound.drop(if (roundGoal == null) 0 else 1).map { it.toRecord() }
             val inRound = records.filterIsInstance<Record.InRound>()
             val round =
                 Round(
@@ -145,6 +153,7 @@ class FileSortingStore(
                             }.toMap(),
                     takenBack = inRound.filter { it.takenBack }.mapTo(HashSet()) { it.photo.uri },
                     carried = inRound.filter { it.carried }.map { it.photo },
+                    goal = roundGoal,
                 )
             return Sorting(
                 round = round.takeIf { hasRound },

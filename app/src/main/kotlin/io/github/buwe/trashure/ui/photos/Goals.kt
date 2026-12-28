@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
@@ -41,6 +42,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
@@ -156,12 +158,14 @@ internal fun NewGoalScreen(
     var folder by rememberSaveable { mutableStateOf<String?>(null) }
     val goal = Goal(folder)
     val count = remember(photos, decided, goal) { goals.count(goal) }
+    val title = stringResource(R.string.new_goal_title)
+    // Only the choice scrolls: "Ziel speichern" stays at the bottom edge, however many folders there are.
     Column(
         modifier =
             Modifier
                 .fillMaxSize()
+                .semantics { paneTitle = title }
                 .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
                 .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
@@ -173,22 +177,37 @@ internal fun NewGoalScreen(
                 )
             }
             Text(
-                text = stringResource(R.string.new_goal_title),
+                text = title,
                 style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.semantics { heading() },
             )
         }
-        Text(text = stringResource(R.string.new_goal_what), style = MaterialTheme.typography.titleSmall)
-        FolderChoice(folders = remember(photos) { photos.mapNotNull { it.folder }.distinct() }, folder) {
-            folder = it
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
+        ) {
+            Text(text = stringResource(R.string.new_goal_what), style = MaterialTheme.typography.titleSmall)
+            FolderChoice(folders = remember(photos) { photos.mapNotNull { it.folder }.distinct() }, folder) {
+                folder = it
+            }
+            MessageCard(
+                title = goalName(goal),
+                text = pluralStringResource(R.plurals.new_goal_count, count, count),
+                hint = null,
+                button = null,
+                textTag = GOAL_COUNT_TAG,
+            )
         }
-        MessageCard(
-            title = goalName(goal),
-            text = pluralStringResource(R.plurals.new_goal_count, count, count),
-            hint = null,
-            button = MessageButton(stringResource(R.string.new_goal_save), { onSave(goal) }, SAVE_GOAL_TAG),
-            textTag = GOAL_COUNT_TAG,
-        )
+        Button(
+            onClick = { onSave(goal) },
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = dimensionResource(R.dimen.min_touch_target))
+                    .testTag(SAVE_GOAL_TAG),
+        ) {
+            Text(stringResource(R.string.new_goal_save))
+        }
     }
 }
 

@@ -102,11 +102,32 @@ fun FirstRound(
     val round = rounds.running
     val paused = rounds.paused
     val current = round?.current
+    // Reached from the start screen and from a pause alike; it ends with a goal saved or without one.
+    var newGoal by rememberSaveable { mutableStateOf(false) }
+    val onNewGoal = { newGoal = true }
     when {
-        round == null && paused != null -> PausedScreen(paused, actions.steps::startRound)
-        round == null -> StartScreen(photos, progress, actions)
-        current == null -> RoundDoneScreen(round, photos, loader, actions)
-        else -> RoundScreen(round, current, loader, actions)
+        round == null && newGoal -> {
+            NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
+                actions.goals.save(it)
+                newGoal = false
+            }, onBack = { newGoal = false })
+        }
+
+        round == null && paused != null -> {
+            PausedScreen(paused, progress.goal, actions, onNewGoal)
+        }
+
+        round == null -> {
+            StartScreen(photos, progress, actions, onNewGoal)
+        }
+
+        current == null -> {
+            RoundDoneScreen(round, photos, loader, actions)
+        }
+
+        else -> {
+            RoundScreen(round, current, loader, actions)
+        }
     }
 }
 
@@ -119,15 +140,8 @@ private fun StartScreen(
     photos: List<Photo>,
     progress: Progress,
     actions: RoundActions,
+    onNewGoal: () -> Unit,
 ) {
-    var newGoal by rememberSaveable { mutableStateOf(false) }
-    if (newGoal) {
-        NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
-            actions.goals.save(it)
-            newGoal = false
-        }, onBack = { newGoal = false })
-        return
-    }
     val decided = progress.decided
     val goal = progress.goal
     val onStart = actions.steps::startRound
@@ -164,24 +178,41 @@ private fun StartScreen(
         paneTitle = null,
         // Without photos a goal could hold none: no way into a goal either.
         above = {
-            if (roundSize > 0) MyGoals(goal, onNew = { newGoal = true }, onRemove = { actions.goals.remove() })
+            if (roundSize > 0) MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() })
         },
     ) {
         MessageCard(title = title, text = text, hint = null, button = button.takeIf { roundSize > 0 })
     }
 }
 
-/** Start screen while a round is paused with ✕: where it stopped, and going on right there. */
+/**
+ * Start screen while a round is paused with ✕: where it stopped, and going on right there. "Meine Ziele" stays:
+ * a new goal waits behind the round, removing the goal ends the round.
+ */
 @Composable
 private fun PausedScreen(
     paused: Round,
-    onResume: () -> Unit,
+    goal: Goal?,
+    actions: RoundActions,
+    onNewGoal: () -> Unit,
 ) {
-    MessageScreen(
-        title = stringResource(R.string.paused_title),
-        text = pluralStringResource(R.plurals.paused_position, paused.photos.size, paused.position, paused.photos.size),
-        button = MessageButton(stringResource(R.string.paused_resume), onResume, RESUME_TAG),
-    )
+    MessageFrame(
+        paneTitle = null,
+        above = { MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() }) },
+    ) {
+        MessageCard(
+            title = stringResource(R.string.paused_title),
+            text =
+                pluralStringResource(
+                    R.plurals.paused_position,
+                    paused.photos.size,
+                    paused.position,
+                    paused.photos.size,
+                ),
+            hint = null,
+            button = MessageButton(stringResource(R.string.paused_resume), actions.steps::startRound, RESUME_TAG),
+        )
+    }
 }
 
 /** Board 2: the round shows one photo at a time, with the sort buttons below. */
