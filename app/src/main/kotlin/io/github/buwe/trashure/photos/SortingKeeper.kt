@@ -38,6 +38,11 @@ internal class SortingKeeper(
     /** Every decision as last saved, empty until the store is read: what the next round leaves out. */
     val decided: StateFlow<Map<Uri, Decided>> = mutableDecided.asStateFlow()
 
+    private val mutableGoal = MutableStateFlow<Goal?>(null)
+
+    /** The goal as last saved, or null while there is none. */
+    val goal: StateFlow<Goal?> = mutableGoal.asStateFlow()
+
     private val mutableStorageFull = MutableStateFlow(false)
 
     /** True while the last change could not be saved: it does not count until [retry] saves it. */
@@ -120,5 +125,6 @@ internal class SortingKeeper(
             mutableRound.value = after.shown
             mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
+            mutableGoal.value = after.goal
         }
 }

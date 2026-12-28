@@ -40,6 +40,9 @@ class PhotoAccessViewModel(
     /** Every decision so far: the start screen counts the photos still open from it. */
     val decided: StateFlow<Map<Uri, Decided>> = keeper.decided
 
+    /** The goal the next round follows, or null: then the round takes the next photos in order. */
+    val goal: StateFlow<Goal?> = keeper.goal
+
     /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
     val storageFull: StateFlow<Boolean> = keeper.storageFull
 
@@ -47,9 +50,14 @@ class PhotoAccessViewModel(
     val trash = TrashRequests(photoLibrary, photoTrash, keeper, ioDispatcher, viewModelScope)
 
     /** The steps inside a round; a new round starts from the photos shown right now. */
-    val steps = RoundSteps(keeper) { (state.value as? PhotoAccessState.Granted)?.photos.orEmpty() }
+    val steps = RoundSteps(keeper, ::shownPhotos)
+
+    /** Making and removing the goal; it counts from the photos shown right now. */
+    val goals = GoalSteps(keeper, ::shownPhotos)
 
     private var loadJob: Job? = null
+
+    private fun shownPhotos(): List<Photo> = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
 
     fun onRequestStarted() {
         askedStore.asked = true

@@ -271,7 +271,8 @@ private class MemoryAskedStore : AskedStore {
 
 private val noActions = AccessActions(request = {}, reset = {}, retry = {})
 
-private object NoThumbnails : ThumbnailLoader {
+/** Screens under test do not depend on the photos' looks. */
+internal object NoThumbnails : ThumbnailLoader {
     override suspend fun load(
         uri: Uri,
         sizePx: Int,

@@ -30,7 +30,7 @@ class RoundSteps internal constructor(
         keeper.change {
             // The start screen only shows without a round or with a paused one; a paused round whose photos all
             // vanished meanwhile is already gone (Round.continuedWith).
-            val round = it.round ?: nextRound(photos, it.decided).takeIf { next -> next.onBoard.isNotEmpty() }
+            val round = it.round ?: nextRound(photos, it.decided, it.goal).takeIf { next -> next.onBoard.isNotEmpty() }
             it.copy(round = round, paused = false)
         }
     }

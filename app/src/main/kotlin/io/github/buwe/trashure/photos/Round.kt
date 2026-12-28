@@ -63,18 +63,25 @@ data class Round(
      * The tiles of "Runde geschafft": every photo sorted as Trash, including those taken back since, that is
      * still [visible] exactly as it was sorted. A photo edited, deleted or no longer shared loses its tile.
      */
-    fun tilesIn(visible: List<Photo>): List<Photo> {
-        val unchanged = visible.toHashSet()
-        return onBoard.filter { (decisions[it.uri] == Decision.TRASH || it.uri in takenBack) && it in unchanged }
-    }
+    fun tilesIn(visible: List<Photo>): List<Photo> =
+        unchangedIn(visible) { decisions[it.uri] == Decision.TRASH || it.uri in takenBack }
 
     /**
      * What the bin button sends to Android: the photos decided as Trash right now that are still [visible]
      * exactly as they were sorted. A photo edited since, by date or by size, was not the one judged.
      */
-    fun trashable(visible: List<Photo>): List<Photo> {
-        val unchanged = visible.toHashSet()
-        return onBoard.filter { decisions[it.uri] == Decision.TRASH && it in unchanged }
+    fun trashable(visible: List<Photo>): List<Photo> = unchangedIn(visible) { decisions[it.uri] == Decision.TRASH }
+
+    /**
+     * The photos on the board that [pick] takes and that are still [visible] as they were sorted, as the library
+     * lists them now: a photo moved to another folder is still the one judged.
+     */
+    private fun unchangedIn(
+        visible: List<Photo>,
+        pick: (Photo) -> Boolean,
+    ): List<Photo> {
+        val unchanged = visible.associateBy { it.asJudged }
+        return onBoard.filter(pick).mapNotNull { unchanged[it.asJudged] }
     }
 
     /** Bytes the [trashable] photos take up: what the bin would free. */
@@ -144,24 +151,27 @@ const val ROUND_SIZE = 10
 /**
  * The next round: the [ROUND_SIZE] newest photos not decided as Trash or Treasure, as the library already
  * delivers them newest first, so Später comes back. A photo edited since its decision was not the one judged
- * and counts as new. The Trash photos not yet in the bin are [Round.carried].
+ * and counts as new. The Trash photos not yet in the bin are [Round.carried]. With a [goal] that still holds
+ * open photos the round takes all of them instead.
  */
 fun nextRound(
     photos: List<Photo>,
     decided: Map<Uri, Decided>,
+    goal: Goal? = null,
 ): Round {
     val (settled, open) = photos.partition { decided.stillJudged(it) in SETTLED }
     val carried = settled.filter { decided.stillJudged(it) == Decision.TRASH }
+    val ofGoal = goal?.let { open.filter(it::matches) }.orEmpty()
     return Round(
-        photos = open.take(ROUND_SIZE),
+        photos = ofGoal.ifEmpty { open.take(ROUND_SIZE) },
         decisions = carried.associate { it.uri to Decision.TRASH },
         carried = carried,
     )
 }
 
 /** The decisions that close a photo for good; Später stays open. */
-private val SETTLED = setOf(Decision.TRASH, Decision.TREASURE)
+internal val SETTLED = setOf(Decision.TRASH, Decision.TREASURE)
 
 /** The decision made for [photo], or null if there is none or the photo was edited since. */
-private fun Map<Uri, Decided>.stillJudged(photo: Photo): Decision? =
+internal fun Map<Uri, Decided>.stillJudged(photo: Photo): Decision? =
     get(photo.uri)?.takeIf { it.dateModified == photo.dateModified && it.size == photo.size }?.decision
