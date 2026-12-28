@@ -11,7 +11,7 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with the
+ * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with each
  * folder's name percent-encoded after a tab, so any name keeps its tabs and line breaks. A [ROUND] line
  * ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any, as a
  * line of the same form, then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on
@@ -115,10 +115,12 @@ class FileSortingStore(
             }.joinToString("\n")
 
         /** The line [toGoal] reads back as this goal. */
-        fun Goal.toLine(): String {
-            val folder = folder
-            return if (folder == null) GOAL_ANY else GOAL_FOLDER + SEPARATOR + Uri.encode(folder)
-        }
+        fun Goal.toLine(): String =
+            if (folders.isEmpty()) {
+                GOAL_ANY
+            } else {
+                folders.joinToString(SEPARATOR, prefix = GOAL_FOLDER + SEPARATOR, transform = Uri::encode)
+            }
 
         fun record(
             kind: String,
@@ -170,7 +172,7 @@ class FileSortingStore(
             val fields = split(SEPARATOR)
             return when (fields.first()) {
                 GOAL_ANY -> Goal()
-                GOAL_FOLDER -> Goal(folder = Uri.decode(fields.last()))
+                GOAL_FOLDER -> Goal(folders = fields.drop(1).mapTo(LinkedHashSet(), Uri::decode))
                 else -> null
             }
         }

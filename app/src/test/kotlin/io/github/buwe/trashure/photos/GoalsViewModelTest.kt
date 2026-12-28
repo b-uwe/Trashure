@@ -27,7 +27,7 @@ class GoalsViewModelTest {
 
     /** What MediaStore lists; photos leave it once Android moved them to the bin. */
     private var listed = library
-    private val camera = Goal(folder = CAMERA)
+    private val camera = Goal(folders = setOf(CAMERA))
     private val cameraPhotos = library.filter { it.folder == CAMERA }
 
     @get:Rule
@@ -103,13 +103,15 @@ class GoalsViewModelTest {
             assertEquals(cameraPhotos[1], restarted.round.value?.current)
         }
 
-    // Promise 5 with a storage error: a goal that cannot be saved is not there and says so until a retry works.
+    // Promise 5 with a storage error, a goal of several folders (PR 10, item 2): a goal that cannot be saved is
+    // not there and says so until a retry works.
     @Test
     fun aGoalThatCannotBeSavedShowsStorageFullUntilARetryWorks() =
         runTest(dispatcher) {
+            val several = Goal(folders = setOf(CAMERA, WHATSAPP))
             val vm = opened()
             sortingStore.full = true
-            vm.saved(camera)
+            vm.saved(several)
 
             assertTrue(vm.storageFull.value)
             assertNull(opened().goal.value)
@@ -119,7 +121,27 @@ class GoalsViewModelTest {
             settle()
 
             assertFalse(vm.storageFull.value)
-            assertEquals(camera, opened().goal.value)
+            assertEquals(several, opened().goal.value)
+        }
+
+    // PR 10, item 2 after a process death: a goal of two folders comes back with the same number and takes
+    // the photos of both folders in order, never one of the third folder.
+    @Test
+    fun aGoalOfSeveralFoldersCountsAndTakesTheSameAfterARestart() =
+        runTest(dispatcher) {
+            listed = library.mapIndexed { i, photo -> photo.copy(folder = FOLDERS[i % FOLDERS.size]) }
+            val goal = Goal(folders = setOf(SCREENSHOTS, CAMERA))
+            val ofGoal = listed.filter { it.folder != WHATSAPP }
+            val vm = opened()
+            assertEquals(ofGoal.size, vm.goals.count(goal))
+            vm.saved(goal)
+
+            val restarted = restartedOnFile()
+            assertEquals(goal, restarted.goal.value)
+            assertEquals(ofGoal.size, restarted.goals.count(goal))
+            restarted.started()
+
+            assertEquals(ofGoal, restarted.round.value?.photos)
         }
 
     // D: "Ziel entfernen" removes only the goal: every decision stays, nothing goes to the bin, and the next
@@ -309,7 +331,7 @@ class GoalsViewModelTest {
             settle()
             val paused = checkNotNull(vm.paused.value)
 
-            vm.saved(Goal(folder = WHATSAPP))
+            vm.saved(Goal(folders = setOf(WHATSAPP)))
             assertEquals(paused, vm.paused.value)
             vm.started()
 
@@ -362,5 +384,7 @@ class GoalsViewModelTest {
         const val TEN = 10
         const val CAMERA = "Camera"
         const val WHATSAPP = "WhatsApp Images"
+        const val SCREENSHOTS = "Screenshots"
+        val FOLDERS = listOf(CAMERA, WHATSAPP, SCREENSHOTS)
     }
 }

@@ -26,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +50,7 @@ import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
+import io.github.buwe.trashure.photos.foldersByOpen
 
 /** Test tag of "+ Neues Ziel" on the start screen. */
 const val NEW_GOAL_TAG = "new_goal"
@@ -65,12 +67,27 @@ const val GOAL_MENU_TAG = "goal_menu"
 /** Test tag of "Ziel entfernen" in that menu. */
 const val REMOVE_GOAL_TAG = "remove_goal"
 
+/** Test tag of "… N weitere", which shows every folder in place of the first few. */
+const val MORE_FOLDERS_TAG = "more_folders"
+
+/** How many folders Was offers before "… N weitere": the ones with the most photos still to decide. */
+private const val FIRST_FOLDERS = 5
+
 /** Test tag of the answer [folder] to Was; null is "Alle". Apart prefixes, so no folder name meets "Alle". */
 fun folderOptionTag(folder: String?): String = if (folder == null) "folder_any" else "folder:$folder"
 
-/** The goal as the user sees it: the folder's name, or "Alle Fotos". */
+/** The goal as the user sees it: "Alle Fotos", one or two folders by name, from three the first and how many more. */
 @Composable
-internal fun goalName(goal: Goal): String = goal.folder ?: stringResource(R.string.goal_any)
+internal fun goalName(goal: Goal): String {
+    val folders = goal.folders.toList()
+    val more = folders.size - 1
+    return when (folders.size) {
+        0 -> stringResource(R.string.goal_any)
+        1 -> folders.first()
+        2 -> stringResource(R.string.goal_two_folders, folders.first(), folders.last())
+        else -> pluralStringResource(R.plurals.goal_more_folders, more, folders.first(), more)
+    }
+}
 
 /** "Meine Ziele" on the start screen: the saved goal with its menu, or the offer to make one. */
 @Composable
@@ -143,7 +160,7 @@ private fun GoalRow(
 }
 
 /**
- * "Neues Ziel": Was is answered by a folder on the phone or "Alle"; the number of photos still to decide follows
+ * "Neues Ziel": Was is answered by any folders on the phone or "Alle"; the number of photos still to decide follows
  * every answer at once. [onSave] gets the goal, back leaves without one.
  */
 @Composable
@@ -155,8 +172,8 @@ internal fun NewGoalScreen(
     onBack: () -> Unit,
 ) {
     BackHandler(onBack = onBack)
-    var folder by rememberSaveable { mutableStateOf<String?>(null) }
-    val goal = Goal(folder)
+    var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val goal = Goal(chosen.toSet())
     val count = remember(photos, decided, goal) { goals.count(goal) }
     val title = stringResource(R.string.new_goal_title)
     // Only the choice scrolls: "Ziel speichern" stays at the bottom edge, however many folders there are.
@@ -187,8 +204,8 @@ internal fun NewGoalScreen(
             verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
         ) {
             Text(text = stringResource(R.string.new_goal_what), style = MaterialTheme.typography.titleSmall)
-            FolderChoice(folders = remember(photos) { photos.mapNotNull { it.folder }.distinct() }, folder) {
-                folder = it
+            FolderChoice(folders = remember(photos, decided) { foldersByOpen(photos, decided) }, chosen) {
+                chosen = it
             }
             MessageCard(
                 title = goalName(goal),
@@ -211,19 +228,38 @@ internal fun NewGoalScreen(
     }
 }
 
+/**
+ * Was: "Alle", then the first [FIRST_FOLDERS] of [folders] and "… N weitere", which shows the rest right there.
+ * Folders are tapped on and off, in any number; "Alle" clears the choice.
+ */
 @Composable
 private fun FolderChoice(
     folders: List<String>,
-    chosen: String?,
-    onChoose: (String?) -> Unit,
+    chosen: List<String>,
+    onChoose: (List<String>) -> Unit,
 ) {
+    var showAll by rememberSaveable { mutableStateOf(false) }
+    val hidden = if (showAll) 0 else (folders.size - FIRST_FOLDERS).coerceAtLeast(0)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
-        (folders + null).forEach { folder ->
+        FilterChip(
+            selected = chosen.isEmpty(),
+            onClick = { onChoose(emptyList()) },
+            label = { Text(stringResource(R.string.new_goal_any)) },
+            modifier = Modifier.testTag(folderOptionTag(null)),
+        )
+        folders.dropLast(hidden).forEach { folder ->
             FilterChip(
-                selected = folder == chosen,
-                onClick = { onChoose(folder) },
-                label = { Text(folder ?: stringResource(R.string.new_goal_any)) },
+                selected = folder in chosen,
+                onClick = { onChoose(if (folder in chosen) chosen - folder else chosen + folder) },
+                label = { Text(folder) },
                 modifier = Modifier.testTag(folderOptionTag(folder)),
+            )
+        }
+        if (hidden > 0) {
+            SuggestionChip(
+                onClick = { showAll = true },
+                label = { Text(pluralStringResource(R.plurals.new_goal_more_folders, hidden, hidden)) },
+                modifier = Modifier.testTag(MORE_FOLDERS_TAG),
             )
         }
     }

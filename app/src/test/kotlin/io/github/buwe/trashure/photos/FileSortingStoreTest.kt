@@ -89,7 +89,7 @@ class FileSortingStoreTest {
     @Test
     fun aGoalAndItsRoundComeBackAfterARestart() {
         val whole = photos(GOAL_ROUND)
-        listOf(Goal(folder = ODD_FOLDER), Goal()).forEach { goal ->
+        listOf(Goal(folders = setOf(ODD_FOLDER)), Goal()).forEach { goal ->
             val saved =
                 sorting.copy(
                     round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH)),
@@ -102,10 +102,27 @@ class FileSortingStoreTest {
         }
     }
 
+    // PR 10, item 2 with many data: a goal of many folders, each named as the phone names it, tabs and line
+    // breaks included, comes back as the same folders after a restart, for the start and for the paused round.
+    @Test
+    fun aGoalOfManyFoldersComesBackAfterARestart() {
+        val goal = Goal(folders = setOf(ODD_FOLDER, TAB_FOLDER) + List(MANY_FOLDERS) { "Ordner $it" })
+        val whole = photos(PAUSED_ROUND)
+        val saved =
+            sorting.copy(
+                round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
+                goal = goal,
+                paused = true,
+            )
+        store().save(saved)
+
+        assertEquals(saved, store().load())
+    }
+
     // D before anything was sorted: a goal saved and removed again stays removed after a restart.
     @Test
     fun aGoalRemovedBeforeAnySortingStaysRemovedAfterARestart() {
-        store().save(Sorting.EMPTY.copy(goal = Goal(folder = ODD_FOLDER)))
+        store().save(Sorting.EMPTY.copy(goal = Goal(folders = setOf(ODD_FOLDER))))
         store().save(Sorting.EMPTY)
 
         assertEquals(Sorting.EMPTY, store().load())
@@ -240,6 +257,8 @@ class FileSortingStoreTest {
         const val PAUSED_ROUND = 10
         const val GOAL_ROUND = 1000
         const val ODD_FOLDER = "Urlaub, Rom; 50% \"best\"\n2. Teil | ü"
+        const val TAB_FOLDER = "Reise\tFotos"
+        const val MANY_FOLDERS = 40
     }
 
     private fun decided(
