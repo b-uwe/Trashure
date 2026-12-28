@@ -6,6 +6,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
@@ -122,7 +124,10 @@ class GoalsScreenTest {
         rule.onNodeWithText(startButton(TEN)).assertExists()
     }
 
-    private fun text(id: Int) = rule.activity.getString(id)
+    private fun text(
+        id: Int,
+        vararg args: Any,
+    ) = rule.activity.getString(id, *args)
 
     private fun pauseRound() {
         rule.onNodeWithContentDescription(text(R.string.round_close)).performClick()
@@ -168,19 +173,23 @@ class GoalsScreenTest {
         rule.onNodeWithTag(DONE_TRASH_TAG).assertExists()
     }
 
-    // PR 10, items 1 and 2 with many data: "Ziel speichern" stays at the bottom edge, reachable without
-    // scrolling, even on a small phone; "… weitere" shows every folder in the same place, no new screen.
+    // PR 10, items 1 to 3 with many data: "Ziel speichern" stays at the bottom edge, reachable without
+    // scrolling, even on a small phone; "… weitere" shows every folder and "älter …" every year in the same
+    // place, no new screen.
     @Test
     @Config(qualifiers = "w320dp-h470dp")
-    fun saveStaysInReachWithManyFolders() {
-        show(List(MANY_FOLDERS) { photo(it).copy(folder = folderName(it)) })
+    fun saveStaysInReachWithManyFoldersAndYears() {
+        show(List(MANY_FOLDERS) { photo(it).copy(folder = folderName(it), year = FIRST_YEAR + it) })
         tapTag(NEW_GOAL_TAG)
         rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsDisplayed()
 
         tapTag(MORE_FOLDERS_TAG)
+        tapTag(OLDER_YEARS_TAG)
 
         rule.onAllNodesWithTag(MORE_FOLDERS_TAG).assertCountEquals(0)
+        rule.onAllNodesWithTag(OLDER_YEARS_TAG).assertCountEquals(0)
         (0 until MANY_FOLDERS).forEach { rule.onNodeWithTag(folderOptionTag(folderName(it))).performScrollTo() }
+        (0 until MANY_FOLDERS).forEach { rule.onNodeWithTag(yearOptionTag(FIRST_YEAR + it)).performScrollTo() }
         rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsDisplayed()
         val title = text(R.string.new_goal_title)
         rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).assertExists()
@@ -271,6 +280,113 @@ class GoalsScreenTest {
         assertEquals(Goal(), viewModel.goal.value)
     }
 
+    // Ids 0..11: two photos in each year from 2019 to 2024, Camera first, then Screenshots.
+    private val byYear =
+        (0 until YEARS * 2).map { i ->
+            photo(i).copy(folder = if (i % 2 == 0) CAMERA else SCREENSHOTS_FOLDER, year = FIRST_SHOWN + i / 2)
+        }
+
+    private fun ofYears(vararg years: Int) = byYear.filter { it.year in years.toSet() }
+
+    // PR 10, item 3: under "Wann?" stand "Egal", chosen at first, and the 3 newest years with photos still open;
+    // a year all decided gives way; the rest waits behind "älter …" and shows in the same place.
+    @Test
+    fun theThreeNewestYearsWithOpenPhotosComeFirst() {
+        val done = ofYears(FIRST_SHOWN + 4).associate { it.uri to Decided(Decision.TRASH, it.dateModified, it.size) }
+        sortingStore.sorting = Sorting.EMPTY.copy(decided = done)
+        show(byYear)
+        tapTag(NEW_GOAL_TAG)
+
+        rule.onNodeWithTag(yearOptionTag(null)).assertIsSelected()
+        listOf(5, 3, 2).forEach { rule.onNodeWithTag(yearOptionTag(FIRST_SHOWN + it)).assertExists() }
+        listOf(4, 1, 0).forEach { rule.onAllNodesWithTag(yearOptionTag(FIRST_SHOWN + it)).assertCountEquals(0) }
+
+        tapTag(OLDER_YEARS_TAG)
+
+        listOf(1, 0).forEach { rule.onNodeWithTag(yearOptionTag(FIRST_SHOWN + it)).assertExists() }
+        rule.onAllNodesWithTag(yearOptionTag(FIRST_SHOWN + 4)).assertCountEquals(0)
+    }
+
+    // PR 10, item 3: with no more than 3 years there is nothing older to show.
+    @Test
+    fun fewYearsNeedNoOlder() {
+        show(ofYears(FIRST_SHOWN, FIRST_SHOWN + 1, FIRST_SHOWN + 2))
+        tapTag(NEW_GOAL_TAG)
+
+        rule.onAllNodesWithTag(OLDER_YEARS_TAG).assertCountEquals(0)
+    }
+
+    // PR 10, item 3: years are tapped on and off like folders and narrow the folders chosen; the round takes
+    // exactly those photos, and its head names the goal: the folder, then the years as runs upward.
+    @Test
+    fun severalYearsWithAFolderMakeTheGoalAndNameTheRound() {
+        val years = setOf(FIRST_SHOWN + 5, FIRST_SHOWN + 2, FIRST_SHOWN + 3)
+        show(byYear)
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(CAMERA))
+        tapTag(OLDER_YEARS_TAG)
+        (years + (FIRST_SHOWN + 1)).forEach { tapTag(yearOptionTag(it)) }
+        tapTag(yearOptionTag(FIRST_SHOWN + 1))
+
+        years.forEach { rule.onNodeWithTag(yearOptionTag(it)).assertIsSelected() }
+        rule.onNodeWithTag(yearOptionTag(FIRST_SHOWN + 1)).assertIsNotSelected()
+        rule.onNodeWithTag(yearOptionTag(null)).assertIsNotSelected()
+        val ofGoal = byYear.filter { it.folder == CAMERA && it.year in years }
+        countShows(ofGoal.size)
+        saveGoal()
+        rule.onNodeWithText(startButton(ofGoal.size)).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        assertEquals(ofGoal, viewModel.round.value?.photos)
+        val ofYears =
+            listOf(
+                text(R.string.goal_year_run, FIRST_SHOWN + 2, FIRST_SHOWN + 3),
+                text(R.string.goal_year, FIRST_SHOWN + 5),
+            ).joinToString(text(R.string.goal_years_separator))
+        rule.onNodeWithTag(ROUND_GOAL_TAG).assert(hasText(text(R.string.goal_folders_years, CAMERA, ofYears)))
+    }
+
+    // PR 10, item 3: "Egal" clears the years; a goal of years alone is named by its years only.
+    @Test
+    fun egalClearsTheYearsAndYearsAloneNameTheRound() {
+        show(byYear)
+        tapTag(NEW_GOAL_TAG)
+        tapTag(yearOptionTag(FIRST_SHOWN + 5))
+        tapTag(yearOptionTag(null))
+
+        rule.onNodeWithTag(yearOptionTag(FIRST_SHOWN + 5)).assertIsNotSelected()
+        countShows(byYear.size)
+
+        tapTag(yearOptionTag(FIRST_SHOWN + 4))
+        saveGoal()
+        rule.onNodeWithText(startButton(2)).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(ROUND_GOAL_TAG).assert(hasText(text(R.string.goal_year, FIRST_SHOWN + 4)))
+    }
+
+    // PR 10, item 3: a choice without photos still to decide cannot be saved and says why; any change that
+    // brings photos back makes it savable again.
+    @Test
+    fun aChoiceWithoutOpenPhotosCannotBeSaved() {
+        val done = ofYears(FIRST_SHOWN + 5).associate { it.uri to Decided(Decision.TREASURE, it.dateModified, it.size) }
+        sortingStore.sorting = Sorting.EMPTY.copy(decided = done)
+        show(byYear.filter { it.folder == CAMERA || it.year == FIRST_SHOWN + 5 })
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(SCREENSHOTS_FOLDER))
+
+        // The sentence stands instead of the number (FINAL rev 8), never a bare "0".
+        rule.onAllNodesWithTag(GOAL_COUNT_TAG).assertCountEquals(0)
+        rule.onNodeWithTag(GOAL_EMPTY_TAG).assertExists()
+        rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsNotEnabled()
+
+        tapTag(folderOptionTag(CAMERA))
+
+        rule.onAllNodesWithTag(GOAL_EMPTY_TAG).assertCountEquals(0)
+        countShows(YEARS - 1)
+        rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsEnabled()
+    }
+
     // PR 10, item 1: TalkBack announces the change to "Neues Ziel".
     @Test
     fun theNewGoalScreenIsAnnounced() {
@@ -289,5 +405,8 @@ class GoalsScreenTest {
         const val TEN = 10
         const val MANY_FOLDERS = 40
         const val FOLDERS = 8
+        const val FIRST_YEAR = 1980
+        const val FIRST_SHOWN = 2019
+        const val YEARS = 6
     }
 }

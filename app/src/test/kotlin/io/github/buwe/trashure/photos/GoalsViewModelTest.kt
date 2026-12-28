@@ -103,12 +103,12 @@ class GoalsViewModelTest {
             assertEquals(cameraPhotos[1], restarted.round.value?.current)
         }
 
-    // Promise 5 with a storage error, a goal of several folders (PR 10, item 2): a goal that cannot be saved is
-    // not there and says so until a retry works.
+    // Promise 5 with a storage error, a goal of several folders and years (PR 10, items 2 and 3): a goal that
+    // cannot be saved is not there and says so until a retry works.
     @Test
     fun aGoalThatCannotBeSavedShowsStorageFullUntilARetryWorks() =
         runTest(dispatcher) {
-            val several = Goal(folders = setOf(CAMERA, WHATSAPP))
+            val several = Goal(folders = setOf(CAMERA, WHATSAPP), years = setOf(Y2021, Y2023))
             val vm = opened()
             sortingStore.full = true
             vm.saved(several)
@@ -124,14 +124,18 @@ class GoalsViewModelTest {
             assertEquals(several, opened().goal.value)
         }
 
-    // PR 10, item 2 after a process death: a goal of two folders comes back with the same number and takes
-    // the photos of both folders in order, never one of the third folder.
+    // PR 10, items 2 and 3 after a process death: a goal of two folders and two years apart comes back with the
+    // same number and takes the photos of both folders in both years in order, never one of the third folder or
+    // of the year between.
     @Test
-    fun aGoalOfSeveralFoldersCountsAndTakesTheSameAfterARestart() =
+    fun aGoalOfFoldersAndYearsCountsAndTakesTheSameAfterARestart() =
         runTest(dispatcher) {
-            listed = library.mapIndexed { i, photo -> photo.copy(folder = FOLDERS[i % FOLDERS.size]) }
-            val goal = Goal(folders = setOf(SCREENSHOTS, CAMERA))
-            val ofGoal = listed.filter { it.folder != WHATSAPP }
+            listed =
+                library.mapIndexed { i, photo ->
+                    photo.copy(folder = FOLDERS[i % FOLDERS.size], year = YEARS[i % YEARS.size])
+                }
+            val goal = Goal(folders = setOf(SCREENSHOTS, CAMERA), years = setOf(Y2023, Y2021))
+            val ofGoal = listed.filter { it.folder != WHATSAPP && it.year != Y2022 }
             val vm = opened()
             assertEquals(ofGoal.size, vm.goals.count(goal))
             vm.saved(goal)
@@ -386,5 +390,11 @@ class GoalsViewModelTest {
         const val WHATSAPP = "WhatsApp Images"
         const val SCREENSHOTS = "Screenshots"
         val FOLDERS = listOf(CAMERA, WHATSAPP, SCREENSHOTS)
+        const val Y2021 = 2021
+        const val Y2022 = 2022
+        const val Y2023 = 2023
+
+        // Four to the three folders: every folder has photos of every year.
+        val YEARS = listOf(Y2021, Y2022, Y2023, Y2021)
     }
 }

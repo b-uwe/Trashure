@@ -20,6 +20,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.shadows.ShadowContentResolver
+import java.util.TimeZone
 
 /**
  * Promises: the library lists images only, newest capture first; a photo without a capture date
@@ -94,6 +95,32 @@ class MediaStorePhotoLibraryTest {
         assertEquals(listOf("Camera", null), result.map { it.folder })
     }
 
+    // PR 10, item 3: Wann is the year a photo was taken as the phone's clock shows it: New Year's Eve 23:30 in
+    // Berlin is already the next year, in New York not yet. Without a capture date (missing or 0) the file's
+    // last change counts, never when it came onto this phone: after moving phones every photo was added this year.
+    // DATE_MODIFIED counts seconds, DATE_TAKEN milliseconds; mixing them up would put a photo in 1970 or far ahead.
+    @Test
+    fun eachPhotoCarriesTheYearItWasTakenOnThisPhonesClock() {
+        val zone = TimeZone.getDefault()
+        try {
+            val rows =
+                listOf(
+                    Row(1, taken = NEW_YEARS_EVE_UTC_MS),
+                    Row(2, taken = null, added = MOVED_2026_S, modified = NEW_YEARS_EVE_UTC_MS / MS_PER_S),
+                    Row(3, taken = 0L, added = MOVED_2026_S, modified = SUMMER_2017_S),
+                )
+            TimeZone.setDefault(TimeZone.getTimeZone("Europe/Berlin"))
+            val berlin = photosFrom(rows).associate { it.uri to it.year }
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            val newYork = photosFrom(rows).associate { it.uri to it.year }
+
+            assertEquals(listOf(2024, 2024, 2017), uris(1, 2, 3).map { berlin.getValue(it) })
+            assertEquals(listOf(2023, 2023, 2017), uris(1, 2, 3).map { newYork.getValue(it) })
+        } finally {
+            TimeZone.setDefault(zone)
+        }
+    }
+
     // MediaStore may answer null (e.g. while the media provider restarts): that is no empty gallery.
     @Test
     fun noAnswerIsAFailureNotAnEmptyLibrary() {
@@ -137,6 +164,14 @@ class MediaStorePhotoLibraryTest {
     }
 
     private companion object {
+        // 2023-12-31 23:30 UTC: already 2024 in Berlin, still 2023 in New York.
+        const val NEW_YEARS_EVE_UTC_MS = 1_704_065_400_000L
+        const val MS_PER_S = 1_000L
+
+        // 2017-06-15 and 2026-03-01, both 00:00 UTC, in seconds.
+        const val SUMMER_2017_S = 1_497_484_800L
+        const val MOVED_2026_S = 1_772_323_200L
+
         val COLUMNS =
             arrayOf(
                 Media._ID,

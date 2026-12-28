@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
@@ -64,6 +65,9 @@ const val RESUME_TAG = "resume"
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
+
+/** Test tag of the goal's name in the head of a round started for it. */
+const val ROUND_GOAL_TAG = "round_goal"
 
 /**
  * What the buttons do: every step inside the round, at its end asking Android to bin the Trash, and on the start
@@ -235,7 +239,7 @@ private fun RoundScreen(
                 .padding(dimensionResource(R.dimen.round_padding)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_spacing)),
     ) {
-        RoundHeader(position = position, total = total, onClose = actions.steps::pauseRound)
+        RoundHeader(position = position, total = total, goal = round.goal, onClose = actions.steps::pauseRound)
         // The hint floats over the photo: the buttons must not move under a finger deciding right after the undo.
         Box(modifier = Modifier.weight(1f)) {
             RoundPhoto(
@@ -258,6 +262,7 @@ private fun RoundScreen(
 private fun RoundHeader(
     position: Int,
     total: Int,
+    goal: Goal?,
     onClose: () -> Unit,
 ) {
     Row(
@@ -268,6 +273,16 @@ private fun RoundHeader(
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.round_close),
+            )
+        }
+        // The goal's name gives way with "…", never the count beside it.
+        if (goal != null) {
+            Text(
+                text = goalName(goal),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).testTag(ROUND_GOAL_TAG),
             )
         }
         Column(

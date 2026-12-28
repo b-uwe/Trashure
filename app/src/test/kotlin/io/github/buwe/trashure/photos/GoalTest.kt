@@ -15,13 +15,18 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GoalTest {
-    // Ids 0..5: Camera, Camera, WhatsApp, WhatsApp, no folder, Camera.
-    private val library = listOf(CAMERA, CAMERA, WHATSAPP, WHATSAPP, null, CAMERA).mapIndexed(::shot)
+    // Ids 0..5: Camera, Camera, WhatsApp, WhatsApp, no folder, Camera; taken 2024, 2023, 2024, 2021, 2024 and
+    // the last one in no year the phone could tell.
+    private val library =
+        listOf(CAMERA, CAMERA, WHATSAPP, WHATSAPP, null, CAMERA)
+            .zip(listOf(Y2024, Y2023, Y2024, Y2021, Y2024, null))
+            .mapIndexed { id, (folder, year) -> shot(id, folder, year) }
 
     private fun shot(
         id: Int,
         folder: String?,
-    ) = photo(id).copy(folder = folder)
+        year: Int? = null,
+    ) = photo(id).copy(folder = folder, year = year)
 
     private fun decided(vararg decisions: Pair<Int, Decision>) =
         decisions.associate { (id, decision) ->
@@ -58,6 +63,36 @@ class GoalTest {
 
         assertEquals(listOf(CAMERA, WHATSAPP), foldersByOpen(library, emptyMap()))
         assertEquals(listOf(WHATSAPP, CAMERA), foldersByOpen(library, cameraDone))
+    }
+
+    // PR 10, item 3: years narrow the goal to photos taken in any of them, together with the folders chosen;
+    // no year chosen ("Egal") keeps every year, a photo without a year only fits "Egal".
+    @Test
+    fun aGoalOfYearsTakesThePhotosOfThoseYearsInItsFolders() {
+        assertEquals(listOf(0, 2, 3, 4), ids(library.filter(Goal(years = setOf(Y2024, Y2021))::matches)))
+        assertEquals(listOf(0), ids(library.filter(Goal(setOf(CAMERA), setOf(Y2024, Y2021))::matches)))
+        assertEquals(listOf(0, 1, 5), ids(library.filter(Goal(folders = setOf(CAMERA), years = emptySet())::matches)))
+
+        val sorted = decided(0 to Decision.TREASURE)
+        assertEquals(listOf(2, 4), ids(nextRound(library, sorted, Goal(years = setOf(Y2024))).photos))
+    }
+
+    // PR 10, item 3: only years with photos still open stand to choose, newest first, whatever folders are
+    // chosen; a year all decided is gone.
+    @Test
+    fun yearsToChooseAreTheOnesWithOpenPhotosNewestFirst() {
+        assertEquals(listOf(Y2024, Y2023, Y2021), yearsByOpen(library, emptyMap()))
+        assertEquals(listOf(Y2024, Y2021), yearsByOpen(library, decided(1 to Decision.TRASH)))
+    }
+
+    // PR 10, item 3: the years in a goal's name run upward, years without a gap as one run ("2022–2023"), a gap
+    // splits them ("2019, 2021–2023"); a year alone is a run of one.
+    @Test
+    fun yearsMakeRunsUpward() {
+        assertEquals(listOf(Y2023..Y2023), yearRuns(setOf(Y2023)))
+        assertEquals(listOf(Y2023..Y2024), yearRuns(setOf(Y2024, Y2023)))
+        assertEquals(listOf(Y2021..Y2021, Y2023..Y2023), yearRuns(setOf(Y2023, Y2021)))
+        assertEquals(listOf(2019..2019, Y2021..Y2024), yearRuns(setOf(Y2024, 2019, Y2021, Y2023, 2022)))
     }
 
     // Promises 2 and 3: only photos still to decide count; Später is still to decide, an edited Trash photo too.
@@ -97,5 +132,8 @@ class GoalTest {
         const val WHATSAPP = "WhatsApp Images"
         const val MANY = 1000
         const val TEN = 10
+        const val Y2021 = 2021
+        const val Y2023 = 2023
+        const val Y2024 = 2024
     }
 }

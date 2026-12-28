@@ -11,8 +11,9 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with each
- * folder's name percent-encoded after a tab, so any name keeps its tabs and line breaks. A [ROUND] line
+ * Format: the first line is [VERSION]. A goal follows as a [GOAL] line: after a tab its years joined by
+ * [LIST_SEPARATOR], empty for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
+ * any name, even an empty one, keeps its tabs and line breaks. A [ROUND] line
  * ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any, as a
  * line of the same form, then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on
  * "Runde geschafft"), one
@@ -72,9 +73,10 @@ class FileSortingStore(
 
     private companion object {
         /** A file of another version is not guessed at: it counts as nothing sorted. */
-        const val VERSION = "1"
-        const val GOAL_ANY = "goal-any"
-        const val GOAL_FOLDER = "goal-folder"
+        const val VERSION = "2"
+        const val GOAL = "goal"
+        const val LIST_SEPARATOR = ","
+        const val GOAL_MIN_FIELDS = 2
         const val ROUND = "round"
         const val PAUSED = "paused-round"
         const val PHOTO = "photo"
@@ -116,11 +118,7 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal. */
         fun Goal.toLine(): String =
-            if (folders.isEmpty()) {
-                GOAL_ANY
-            } else {
-                folders.joinToString(SEPARATOR, prefix = GOAL_FOLDER + SEPARATOR, transform = Uri::encode)
-            }
+            (listOf(GOAL, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode)).joinToString(SEPARATOR)
 
         fun record(
             kind: String,
@@ -170,11 +168,13 @@ class FileSortingStore(
         /** The goal this line holds, or null if it holds none. */
         fun String.toGoal(): Goal? {
             val fields = split(SEPARATOR)
-            return when (fields.first()) {
-                GOAL_ANY -> Goal()
-                GOAL_FOLDER -> Goal(folders = fields.drop(1).mapTo(LinkedHashSet(), Uri::decode))
-                else -> null
-            }
+            if (fields.first() != GOAL) return null
+            require(fields.size >= GOAL_MIN_FIELDS) { "Not a goal" }
+            val years = fields[1].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
+            return Goal(
+                folders = fields.drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
+                years = years.mapTo(LinkedHashSet(), String::toInt),
+            )
         }
 
         /** One record; throws [IllegalArgumentException] if it is not one this [VERSION] writes. */

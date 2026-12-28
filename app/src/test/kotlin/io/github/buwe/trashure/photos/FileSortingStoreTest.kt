@@ -89,24 +89,40 @@ class FileSortingStoreTest {
     @Test
     fun aGoalAndItsRoundComeBackAfterARestart() {
         val whole = photos(GOAL_ROUND)
-        listOf(Goal(folders = setOf(ODD_FOLDER)), Goal()).forEach { goal ->
+        // PR 10, item 3: Wann alone, and Wann together with Was, comes back just as well. A folder the phone
+        // names "" is still one folder, never "Alle".
+        val goals =
+            listOf(
+                Goal(setOf(ODD_FOLDER)),
+                Goal(),
+                Goal(years = YEARS),
+                Goal(setOf(ODD_FOLDER), YEARS),
+                Goal(setOf(UNNAMED_FOLDER)),
+                Goal(setOf(UNNAMED_FOLDER), YEARS),
+            )
+        goals.forEach { goal ->
             val saved =
                 sorting.copy(
-                    round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH)),
+                    round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
                     goal = goal,
                     paused = true,
                 )
             store().save(saved)
 
-            assertEquals(saved, store().load())
+            assertEquals(goal.toString(), saved, store().load())
         }
     }
 
-    // PR 10, item 2 with many data: a goal of many folders, each named as the phone names it, tabs and line
-    // breaks included, comes back as the same folders after a restart, for the start and for the paused round.
+    // PR 10, items 2 and 3 with many data: a goal of many folders, each named as the phone names it, tabs and
+    // line breaks included, and of every year since the first digital camera, comes back the same after a
+    // restart, for the start and for the paused round.
     @Test
     fun aGoalOfManyFoldersComesBackAfterARestart() {
-        val goal = Goal(folders = setOf(ODD_FOLDER, TAB_FOLDER) + List(MANY_FOLDERS) { "Ordner $it" })
+        val goal =
+            Goal(
+                folders = setOf(ODD_FOLDER, TAB_FOLDER) + List(MANY_FOLDERS) { "Ordner $it" },
+                years = (FIRST_YEAR..LAST_YEAR).reversed().toSet(),
+            )
         val whole = photos(PAUSED_ROUND)
         val saved =
             sorting.copy(
@@ -236,6 +252,20 @@ class FileSortingStoreTest {
         }
     }
 
+    // PR 10, item 3: a damaged goal line is not half trusted either: a lost year must never widen the goal.
+    @Test
+    fun aDamagedGoalMeansNothingSorted() {
+        store().save(sorting.copy(goal = Goal(setOf(ODD_FOLDER), YEARS)))
+        val valid = file.readLines()
+        val goalLine = valid.indexOfFirst { it.startsWith("goal\t") }
+        // No field for the years at all, a year that is none, a year list with a gap: each is damage, not "Egal".
+        for (line in listOf("goal", "goal\t20x3\tCamera", "goal\t2023,\tCamera")) {
+            file.writeText(valid.toMutableList().apply { set(goalLine, line) }.joinToString("\n"))
+
+            assertEquals(line, Sorting.EMPTY, store().load())
+        }
+    }
+
     // A save that cannot be written (e.g. storage full) must not crash the app, nor damage the last saved state.
     @Test
     fun aFailedSaveIsReportedAndKeepsTheLastSavedState() {
@@ -258,7 +288,11 @@ class FileSortingStoreTest {
         const val GOAL_ROUND = 1000
         const val ODD_FOLDER = "Urlaub, Rom; 50% \"best\"\n2. Teil | ü"
         const val TAB_FOLDER = "Reise\tFotos"
+        const val UNNAMED_FOLDER = ""
         const val MANY_FOLDERS = 40
+        const val FIRST_YEAR = 1975
+        const val LAST_YEAR = 2026
+        val YEARS = setOf(2023, 2019)
     }
 
     private fun decided(
