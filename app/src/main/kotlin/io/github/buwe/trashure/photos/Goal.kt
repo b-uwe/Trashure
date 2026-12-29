@@ -34,13 +34,13 @@ data class Goal(
     }
 }
 
-/** "[done] von [total]" of a goal; [finished] once nothing is open and at least one photo counts. */
+/** "[done] von [total]" of a goal; [finished] once nothing is open, so a goal without photos is through too. */
 data class GoalProgress(
     val done: Int,
     val total: Int,
 ) {
     val finished: Boolean
-        get() = done == total && done > 0
+        get() = done == total
 }
 
 /** Every folder of [photos], the one with the most photos still to decide first; equal ones in library order. */

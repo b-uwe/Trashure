@@ -32,15 +32,18 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
-import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.GoalProgress
 
-/** "Meine Ziele" on the start screen: the saved [goal] with its progress and menu, or the offer to make one. */
+/**
+ * "Meine Ziele" on the start screen: each saved goal with its progress and menu, the active one framed and
+ * selected, a tap choosing another; below them always the offer to make one more.
+ */
 @Composable
 internal fun MyGoals(
-    goal: ShownGoal?,
+    goals: ShownGoals,
     onNew: () -> Unit,
-    onRemove: () -> Unit,
+    onChoose: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
         Text(
@@ -49,44 +52,63 @@ internal fun MyGoals(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.semantics { heading() },
         )
-        if (goal == null) {
+        if (goals.goals.isEmpty()) {
             Text(text = stringResource(R.string.goals_none), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(
-                onClick = onNew,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dimensionResource(R.dimen.min_touch_target))
-                        .testTag(NEW_GOAL_TAG),
-            ) {
-                Text(stringResource(R.string.goals_new))
-            }
-        } else {
-            GoalRow(goal.goal, goal.progress, onRemove)
+        }
+        goals.goals.forEachIndexed { index, goal ->
+            GoalRow(
+                goal = goal,
+                active = index == goals.active,
+                onChoose = { onChoose(index) },
+                onRemove = { onRemove(index) },
+            )
+        }
+        OutlinedButton(
+            onClick = onNew,
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = dimensionResource(R.dimen.min_touch_target))
+                    .testTag(NEW_GOAL_TAG),
+        ) {
+            Text(stringResource(R.string.goals_new))
         }
     }
 }
 
+/** One goal of "Meine Ziele": framed while [active], the goal the next round follows; a tap chooses it. */
 @Composable
 private fun GoalRow(
-    goal: Goal,
-    progress: GoalProgress,
+    goal: ShownGoal,
+    active: Boolean,
+    onChoose: () -> Unit,
     onRemove: () -> Unit,
 ) {
     Surface(
+        selected = active,
+        onClick = onChoose,
         shape = RoundedCornerShape(dimensionResource(R.dimen.goal_row_corner_radius)),
-        border = BorderStroke(dimensionResource(R.dimen.goal_row_border), MaterialTheme.colorScheme.primary),
-        modifier = Modifier.fillMaxWidth(),
+        border =
+            if (active) {
+                BorderStroke(dimensionResource(R.dimen.goal_row_border), MaterialTheme.colorScheme.primary)
+            } else {
+                null
+            },
+        modifier = Modifier.fillMaxWidth().testTag(GOAL_ROW_TAG),
     ) {
         Column(modifier = Modifier.padding(bottom = dimensionResource(R.dimen.goal_row_padding_bottom))) {
             Row(
                 modifier = Modifier.padding(start = dimensionResource(R.dimen.goal_row_padding_start)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(text = goalName(goal), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                Text(
+                    text = goalName(goal.goal),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
                 GoalMenu(onRemove)
             }
-            GoalProgressRow(progress)
+            GoalProgressRow(goal.progress)
         }
     }
 }

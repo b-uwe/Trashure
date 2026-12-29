@@ -13,22 +13,30 @@ data class Decided(
 )
 
 /**
+ * A goal on "Meine Ziele": [done] holds its photos decided as Trash or Treasure in its own rounds since it was
+ * saved, kept even once they are in the bin.
+ */
+data class SavedGoal(
+    val goal: Goal,
+    val done: Set<Uri> = emptySet(),
+)
+
+/**
  * Everything the app keeps on the device: the [round] in progress (or null between rounds), every decision ever
  * made in [decided], which outlives its round, and the photos [asked] for in Android's bin dialog until it answers,
  * so the answer still counts them when the app was ended meanwhile. A [paused] round waits behind the start screen
- * until the next start continues it. The [goal] chosen for the next rounds stays until the user removes it.
- * [goalDone] holds the photos of the goal decided as Trash or Treasure since it was saved, kept even once they are
- * in the bin; [goalCheered] tells that "Ziel geschafft!" had its turn, from the next round after the goal was
- * through on.
+ * until the next start continues it. The [goals] stay in the order saved until the user removes them; [chosen] is
+ * the index of the goal tapped last, [roundGoal] the goal of the round started or continued last, if any: the one
+ * "Ziel geschafft!" may cheer.
  */
 data class Sorting(
     val round: Round?,
     val decided: Map<Uri, Decided>,
     val asked: List<Uri> = emptyList(),
     val paused: Boolean = false,
-    val goal: Goal? = null,
-    val goalDone: Set<Uri> = emptySet(),
-    val goalCheered: Boolean = false,
+    val goals: List<SavedGoal> = emptyList(),
+    val chosen: Int = 0,
+    val roundGoal: Goal? = null,
 ) {
     /** The round on screen: none while [paused]. */
     val shown: Round?
@@ -43,22 +51,27 @@ data class Sorting(
         return copy(
             round = round.decide(shown, decision),
             decided = decided + (photo.uri to Decided(decision, photo.dateModified, photo.size)),
-            goalDone = if (decision in SETTLED && goal?.matches(photo) == true) goalDone + photo.uri else goalDone,
+            // Only the goal the round counts for counts it, though the photo may lie in other goals too.
+            goals = if (decision in SETTLED) countedForRound(round, photo) { it + photo.uri } else goals,
         )
     }
 
     /**
      * Takes back the round's last decision as [Round.undo] does, and among all decisions: the photo is open
-     * again, as if never decided.
+     * again, as if never decided, so no goal counts it any more, whichever goal its decision counted for.
      */
     fun undo(): Sorting {
         val photo = round?.lastDecided ?: return this
-        return copy(round = round.undo(), decided = decided - photo.uri, goalDone = goalDone - photo.uri)
+        return copy(
+            round = round.undo(),
+            decided = decided - photo.uri,
+            goals = goals.map { it.copy(done = it.done - photo.uri) },
+        )
     }
 
     /**
      * A tile tapped on "Runde geschafft", as [Round.toggleLater] allows; the decision changes in both places.
-     * [goalDone] stays: a photo turned into Später is open again, and [goalProgress] counts no open photo.
+     * [SavedGoal.done] stays: a photo turned into Später is open again, and [goalProgress] counts no open photo.
      */
     fun toggleLater(tile: Uri): Sorting {
         val toggled = round?.toggleLater(tile)
@@ -72,10 +85,43 @@ data class Sorting(
     }
 
     /**
-     * "x von y" of the [goal], or null without one: x the photos of [goalDone] not open again, those in the bin
-     * included, y those plus the goal's photos still open among [photos].
+     * "x von y" of each of the [goals], in their order: x the photos of its [SavedGoal.done] not open again, those
+     * in the bin included, y those plus the goal's photos still open among [photos].
      */
-    fun goalProgress(photos: List<Photo>): GoalProgress? = goal?.progress(goalDone, photos, decided)
+    fun goalProgress(photos: List<Photo>): List<GoalProgress> = goals.map { it.goal.progress(it.done, photos, decided) }
+
+    /**
+     * The index of the goal the next round follows: the one [chosen] while it holds photos still open, else the
+     * topmost that does; null once every goal is through, then the next photos come in order.
+     */
+    fun activeGoal(photos: List<Photo>): Int? {
+        val open = goalProgress(photos).map { !it.finished }
+        // [chosen] is never negative (the store reads no file with one), and lies beyond the goals only while there is
+        // none.
+        return if (chosen < open.size && open[chosen]) chosen else open.indexOf(true).takeIf { it >= 0 }
+    }
+
+    /**
+     * The index of the goal "Ziel geschafft!" names: the [roundGoal] once through, until the next round starts;
+     * null for no such card. Any other goal through gets its tick without one.
+     */
+    fun cheer(photos: List<Photo>): Int? {
+        val progress = goalProgress(photos)
+        return goals.indices.firstOrNull { goals[it].goal == roundGoal && progress[it].finished }
+    }
+
+    /**
+     * The [goals] with [change] applied to the photos counted for the goal [round] counts for, if [photo] lies in
+     * it: the round's own goal, or for a round without one the goal tapped last.
+     */
+    private fun countedForRound(
+        round: Round,
+        photo: Photo,
+        change: (Set<Uri>) -> Set<Uri>,
+    ): List<SavedGoal> {
+        val goal = round.goal ?: goals.getOrNull(chosen)?.goal
+        return goals.map { if (it.goal == goal && it.goal.matches(photo)) it.copy(done = change(it.done)) else it }
+    }
 
     companion object {
         /** Nothing sorted yet. */

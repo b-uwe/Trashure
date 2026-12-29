@@ -38,20 +38,20 @@ internal class SortingKeeper(
     /** Every decision as last saved, empty until the store is read: what the next round leaves out. */
     val decided: StateFlow<Map<Uri, Decided>> = mutableDecided.asStateFlow()
 
-    private val mutableGoal = MutableStateFlow<Goal?>(null)
+    private val mutableSavedGoals = MutableStateFlow<List<SavedGoal>>(emptyList())
 
-    /** The goal as last saved, or null while there is none. */
-    val goal: StateFlow<Goal?> = mutableGoal.asStateFlow()
+    /** "Meine Ziele" as last saved, in their order, each with its count, as [Sorting.goals]. */
+    val savedGoals: StateFlow<List<SavedGoal>> = mutableSavedGoals.asStateFlow()
 
-    private val mutableGoalDone = MutableStateFlow<Set<Uri>>(emptySet())
+    private val mutableChosen = MutableStateFlow(0)
 
-    /** The goal's photos decided since it was saved, as [Sorting.goalDone]. */
-    val goalDone: StateFlow<Set<Uri>> = mutableGoalDone.asStateFlow()
+    /** The index of the goal tapped last, as [Sorting.chosen]. */
+    val chosen: StateFlow<Int> = mutableChosen.asStateFlow()
 
-    private val mutableGoalCheered = MutableStateFlow(false)
+    private val mutableRoundGoal = MutableStateFlow<Goal?>(null)
 
-    /** Whether "Ziel geschafft!" had its turn, as [Sorting.goalCheered]. */
-    val goalCheered: StateFlow<Boolean> = mutableGoalCheered.asStateFlow()
+    /** The goal of the round started or continued last, as [Sorting.roundGoal]: the one that may be cheered. */
+    val roundGoal: StateFlow<Goal?> = mutableRoundGoal.asStateFlow()
 
     private val mutableStorageFull = MutableStateFlow(false)
 
@@ -135,8 +135,8 @@ internal class SortingKeeper(
             mutableRound.value = after.shown
             mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
-            mutableGoal.value = after.goal
-            mutableGoalDone.value = after.goalDone
-            mutableGoalCheered.value = after.goalCheered
+            mutableSavedGoals.value = after.goals
+            mutableChosen.value = after.chosen
+            mutableRoundGoal.value = after.roundGoal
         }
 }

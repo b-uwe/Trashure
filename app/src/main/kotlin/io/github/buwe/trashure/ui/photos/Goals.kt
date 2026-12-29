@@ -77,6 +77,12 @@ const val GOAL_PROGRESS_TAG = "goal_progress"
 /** Test tag of the tick of a goal through. */
 const val GOAL_DONE_TAG = "goal_done"
 
+/** Test tag of a goal's row on "Meine Ziele": a tap chooses it. */
+const val GOAL_ROW_TAG = "goal_row"
+
+/** Test tag of "Weiter mit <Name>: N Fotos." below "Ziel geschafft!". */
+const val GOAL_NEXT_TAG = "goal_next"
+
 /** Test tag of "Ziel geschafft!" on the start screen. */
 const val GOAL_FINISHED_TAG = "goal_finished"
 

@@ -22,19 +22,24 @@ class RoundSteps internal constructor(
     val undone: StateFlow<Decision?> = mutableUndone.asStateFlow()
 
     /**
-     * Continues the paused round where it stopped; else starts the next round, or with nothing open the Trash
-     * left; without either there is nothing to show. A new round after the goal was through ends its
-     * "Ziel geschafft!"; one with photos of the goal again lets it be cheered once more.
+     * Continues the paused round where it stopped; else starts the next round of the active goal
+     * ([Sorting.activeGoal]), or with nothing open the Trash left; without either there is nothing to show. A new
+     * round ends "Ziel geschafft!", as its goal is another one or none.
      */
     fun startRound() {
         val photos = photos()
         keeper.change {
             // The start screen only shows without a round or with a paused one; a paused round whose photos all
             // vanished meanwhile is already gone (Round.continuedWith).
-            if (it.round != null) return@change it.copy(paused = false)
-            val next = nextRound(photos, it.decided, it.goal).takeIf { next -> next.onBoard.isNotEmpty() }
-            val cheered = if (next == null) it.goalCheered else it.goalProgress(photos)?.finished == true
-            it.copy(round = next, paused = false, goalCheered = cheered)
+            // A paused round goes on first, whichever goal was tapped meanwhile, and counts for its own goal.
+            val paused = it.round
+            if (paused != null) return@change it.copy(paused = false, roundGoal = paused.goal)
+            val goal = it.activeGoal(photos)?.let { index -> it.goals[index].goal }
+            val next =
+                nextRound(photos, it.decided, goal).takeIf { next -> next.onBoard.isNotEmpty() }
+                    ?: return@change it.copy(paused = false)
+            // The round's goal is the only one "Ziel geschafft!" may name once it is through.
+            it.copy(round = next, paused = false, roundGoal = next.goal)
         }
     }
 

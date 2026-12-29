@@ -99,6 +99,10 @@
         <item quantity="one">%d Foto bis zum Ziel.</item>
         <item quantity="other">%d Fotos bis zum Ziel.</item>
     </plurals>
+    <plurals name="goal_next_text">
+        <item quantity="one">Weiter mit %1$s: %2$d Foto.</item>
+        <item quantity="other">Weiter mit %1$s: %2$d Fotos.</item>
+    </plurals>
 
     <string name="round_close">Pause, zurück zum Start</string>
     <string name="round_trash">Trash</string>

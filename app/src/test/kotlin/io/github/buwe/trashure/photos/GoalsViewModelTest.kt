@@ -50,6 +50,8 @@ class GoalsViewModelTest {
         return opened()
     }
 
+    private fun PhotoAccessViewModel.goalList() = savedGoals.value.map { it.goal }
+
     private fun PhotoAccessViewModel.saved(goal: Goal) {
         goals.save(goal)
         settle()
@@ -93,12 +95,12 @@ class GoalsViewModelTest {
             vm.decided(cameraPhotos[0], Decision.TRASH)
             val round = checkNotNull(vm.round.value)
 
-            assertEquals(camera, vm.goal.value)
+            assertEquals(listOf(camera), vm.goalList())
             assertEquals(cameraPhotos, round.photos)
 
             val restarted = opened()
 
-            assertEquals(camera, restarted.goal.value)
+            assertEquals(listOf(camera), restarted.goalList())
             assertEquals(round, restarted.round.value)
             assertEquals(cameraPhotos[1], restarted.round.value?.current)
         }
@@ -114,14 +116,14 @@ class GoalsViewModelTest {
             vm.saved(several)
 
             assertTrue(vm.storageFull.value)
-            assertNull(opened().goal.value)
+            assertEquals(emptyList<Goal>(), opened().goalList())
 
             sortingStore.full = false
             vm.retrySave()
             settle()
 
             assertFalse(vm.storageFull.value)
-            assertEquals(several, opened().goal.value)
+            assertEquals(listOf(several), opened().goalList())
         }
 
     // PR 10, items 2 and 3 after a process death: a goal of two folders and two years apart comes back with the
@@ -141,7 +143,7 @@ class GoalsViewModelTest {
             vm.saved(goal)
 
             val restarted = restartedOnFile()
-            assertEquals(goal, restarted.goal.value)
+            assertEquals(listOf(goal), restarted.goalList())
             assertEquals(ofGoal.size, restarted.goals.count(goal))
             restarted.started()
 
@@ -162,10 +164,10 @@ class GoalsViewModelTest {
             val vm = opened()
             vm.saved(camera)
 
-            vm.goals.remove()
+            vm.goals.remove(0)
             settle()
 
-            assertNull(vm.goal.value)
+            assertEquals(emptyList<Goal>(), vm.goalList())
             assertEquals(decided, opened().decided.value)
             assertEquals(emptyList<Any>(), app.photoTrash.requests)
             vm.started()
@@ -179,18 +181,18 @@ class GoalsViewModelTest {
             val vm = opened()
             vm.saved(camera)
             sortingStore.full = true
-            vm.goals.remove()
+            vm.goals.remove(0)
             settle()
 
             assertTrue(vm.storageFull.value)
-            assertEquals(camera, opened().goal.value)
+            assertEquals(listOf(camera), opened().goalList())
 
             sortingStore.full = false
             vm.retrySave()
             settle()
 
             assertFalse(vm.storageFull.value)
-            assertNull(opened().goal.value)
+            assertEquals(emptyList<Goal>(), opened().goalList())
         }
 
     /** A goal's round with its first photos decided as [decisions] say, in order, then ✕: the round waits paused. */
@@ -202,8 +204,8 @@ class GoalsViewModelTest {
         settle()
     }
 
-    private fun PhotoAccessViewModel.removed() {
-        goals.remove()
+    private fun PhotoAccessViewModel.removed(index: Int = 0) {
+        goals.remove(index)
         settle()
     }
 
@@ -222,7 +224,7 @@ class GoalsViewModelTest {
 
             vm.removed()
 
-            assertNull(vm.goal.value)
+            assertEquals(emptyList<Goal>(), vm.goalList())
             assertEquals(listOf(cameraPhotos[0], cameraPhotos[1]), vm.round.value?.photos)
             assertNull(vm.round.value?.current)
             assertEquals(LIBRARY - 2, vm.goals.count(Goal()))
@@ -258,7 +260,7 @@ class GoalsViewModelTest {
 
             assertEquals(done, vm.round.value)
             assertEquals(listOf(cameraPhotos[0]), vm.round.value?.trashable(listed))
-            assertNull(vm.goal.value)
+            assertEquals(emptyList<Goal>(), vm.goalList())
         }
 
     // PR 10, item 1, process death while Android's dialog is open: after "Zulassen" the photos asked for still
@@ -310,7 +312,7 @@ class GoalsViewModelTest {
             vm.removed()
 
             assertTrue(vm.storageFull.value)
-            assertEquals(camera, opened().goal.value)
+            assertEquals(listOf(camera), opened().goalList())
             assertEquals(paused, opened().paused.value)
 
             sortingStore.full = false
@@ -318,7 +320,7 @@ class GoalsViewModelTest {
             settle()
 
             val restarted = opened()
-            assertNull(restarted.goal.value)
+            assertEquals(emptyList<Goal>(), restarted.goalList())
             assertNull(restarted.paused.value)
             assertEquals(listOf(cameraPhotos[0]), restarted.round.value?.photos)
         }
@@ -359,7 +361,7 @@ class GoalsViewModelTest {
 
             restarted.removed()
 
-            assertNull(restarted.goal.value)
+            assertEquals(emptyList<Goal>(), restarted.goalList())
             assertEquals(paused, restarted.paused.value)
             assertEquals(paused, restartedOnFile().paused.value)
             assertEquals(emptyList<Any>(), app.photoTrash.requests)
@@ -375,7 +377,7 @@ class GoalsViewModelTest {
             val restarted = restartedOnFile()
             restarted.removed()
 
-            assertNull(restarted.goal.value)
+            assertEquals(emptyList<Goal>(), restarted.goalList())
             assertNull(restarted.paused.value)
             // The file keeps no folder of a round's photos: what counts is which photos stay on the board.
             val onBoard = checkNotNull(restarted.round.value).photos.map { it.uri }
@@ -392,7 +394,10 @@ class GoalsViewModelTest {
         settle()
     }
 
-    private fun progress() = sortingStore.sorting.goalProgress(listed)
+    private fun progress(index: Int = 0) = sortingStore.sorting.goalProgress(listed)[index]
+
+    /** The goal "Ziel geschafft!" names, by its place in the list; null: no card. */
+    private fun cheer() = sortingStore.sorting.cheer(listed)
 
     // PR 11, item 1 with a process death in the middle of the goal's round: the file keeps no folder of a
     // round's photos, yet a decision after the restart counts for the goal as one before it does.
@@ -431,8 +436,8 @@ class GoalsViewModelTest {
             assertEquals(GoalProgress(done = 1, total = cameraPhotos.size - 1), progress())
         }
 
-    // PR 11, item 1: saving a new goal starts it at "0 von …"; removing the goal forgets its count, so a goal
-    // made later never inherits it.
+    // PR 11, items 1 and 2a: a new goal starts at "0 von …" below the others; removing a goal forgets its count,
+    // so the same goal made again never inherits it.
     @Test
     fun aNewGoalStartsAtZeroAndRemovingForgetsTheCount() =
         runTest(dispatcher) {
@@ -444,11 +449,13 @@ class GoalsViewModelTest {
             settle()
 
             vm.saved(Goal(folders = setOf(CAMERA, WHATSAPP)))
-            assertEquals(GoalProgress(done = 0, total = LIBRARY - 1), progress())
+            assertEquals(GoalProgress(done = 1, total = cameraPhotos.size), progress(0))
+            assertEquals(GoalProgress(done = 0, total = LIBRARY - 1), progress(1))
 
-            vm.removed()
+            vm.removed(0)
             vm.saved(camera)
-            assertEquals(GoalProgress(done = 0, total = cameraPhotos.size - 1), progress())
+            assertEquals(listOf(Goal(folders = setOf(CAMERA, WHATSAPP)), camera), vm.goalList())
+            assertEquals(GoalProgress(done = 0, total = cameraPhotos.size - 1), progress(1))
         }
 
     // PR 11, item 1: a goal through shows "Ziel geschafft!" until the next round starts, after a process death
@@ -463,27 +470,169 @@ class GoalsViewModelTest {
             vm.throughTheRound()
 
             assertEquals(GoalProgress(done = cameraPhotos.size, total = cameraPhotos.size), progress())
-            assertTrue(checkNotNull(progress()).finished)
-            assertFalse(sortingStore.sorting.goalCheered)
+            assertTrue(progress().finished)
+            assertEquals(0, cheer())
 
             val restarted = restartedOnFile()
-            assertFalse(sortingStore.sorting.goalCheered)
+            assertEquals(0, cheer())
             restarted.started()
-            assertTrue(sortingStore.sorting.goalCheered)
+            assertNull(cheer())
             assertEquals(library.filter { it.folder == WHATSAPP }.take(TEN), restarted.round.value?.photos)
             restarted.throughTheRound()
 
             val newPhoto = photo(LIBRARY).copy(folder = CAMERA)
             listed = library + newPhoto
-            assertFalse(checkNotNull(progress()).finished)
+            assertFalse(progress().finished)
             // The app sees the new photo once it reads the library again, as on its next start.
             val again = opened()
             again.started()
             assertEquals(listOf(newPhoto), again.round.value?.photos)
-            assertFalse(sortingStore.sorting.goalCheered)
+            assertNull(cheer())
             again.throughTheRound()
-            assertTrue(checkNotNull(progress()).finished)
-            assertFalse(sortingStore.sorting.goalCheered)
+            assertTrue(progress().finished)
+            assertEquals(0, cheer())
+        }
+
+    private val whatsapp = Goal(folders = setOf(WHATSAPP))
+    private val whatsappPhotos = library.filter { it.folder == WHATSAPP }
+
+    private fun PhotoAccessViewModel.chose(index: Int) {
+        goals.choose(index)
+        settle()
+    }
+
+    private fun active() = sortingStore.sorting.activeGoal(listed)
+
+    // PR 11, item 2a (page rev 8, Uwe: „Ich tippe das Ziel an“) after a process death: goals line up in the order
+    // they were made, the first one made is active; the goal tapped gives the next round, after a restart too.
+    @Test
+    fun goalsLineUpAndTheOneTappedGivesTheNextRoundAfterARestart() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.saved(whatsapp)
+            assertEquals(listOf(camera, whatsapp), vm.goalList())
+            assertEquals(0, active())
+
+            vm.chose(1)
+            val restarted = restartedOnFile()
+
+            assertEquals(listOf(camera, whatsapp), restarted.goalList())
+            assertEquals(1, restarted.chosen.value)
+            restarted.started()
+            assertEquals(whatsappPhotos, restarted.round.value?.photos)
+        }
+
+    // PR 11, item 2a (UX FINAL, page rev 8): a goal saved again adds no second row; the one there becomes active
+    // while open, and one through stays through with its count.
+    @Test
+    fun savingAGoalAgainAddsNoRow() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.saved(whatsapp)
+            vm.chose(1)
+
+            vm.saved(camera)
+            assertEquals(listOf(camera, whatsapp), vm.goalList())
+            assertEquals(0, active())
+
+            vm.started()
+            vm.throughTheRound()
+            val through = progress(0)
+            vm.saved(camera)
+
+            assertEquals(listOf(camera, whatsapp), vm.goalList())
+            assertEquals(through, progress(0))
+            assertTrue(through.finished)
+        }
+
+    // PR 11, item 2a: once the goal tapped is through, the topmost open goal is active and gives the next round;
+    // the goal through is cheered until then.
+    @Test
+    fun aGoalThroughHandsOverToTheTopmostOpenOne() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(whatsapp)
+            vm.saved(camera)
+            vm.chose(1)
+            vm.started()
+            vm.throughTheRound()
+
+            assertTrue(progress(1).finished)
+            assertEquals(1, cheer())
+            assertEquals(0, active())
+            vm.started()
+            assertNull(cheer())
+            assertEquals(whatsappPhotos, vm.round.value?.photos)
+        }
+
+    // PR 11, item 2a (UX FINAL, page rev 8): a paused round goes on first and counts for its own goal even when
+    // another goal was tapped in the pause; the goal tapped stays the one after it.
+    @Test
+    fun aPausedRoundGoesOnFirstAndCountsForItsOwnGoal() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.saved(whatsapp)
+            vm.pausedWith(Decision.TRASH)
+            vm.chose(1)
+
+            vm.started()
+            assertEquals(cameraPhotos, vm.round.value?.photos)
+            vm.decided(cameraPhotos[1], Decision.TREASURE)
+
+            assertEquals(GoalProgress(done = 2, total = cameraPhotos.size), progress(0))
+            assertEquals(GoalProgress(done = 0, total = whatsappPhotos.size), progress(1))
+            assertEquals(camera, sortingStore.sorting.roundGoal)
+            assertEquals(1, active())
+        }
+
+    // PR 11, item 2a: removing a goal above or below the one tapped keeps the tapped one active, after a restart
+    // too; the tapped one sits in the middle, so a wrong shift either way shows.
+    @Test
+    fun removingAGoalAboveOrBelowKeepsTheTappedOneActive() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(whatsapp)
+            vm.saved(Goal())
+            vm.saved(camera)
+            vm.chose(2)
+
+            vm.removed(0)
+            assertEquals(1, active())
+            vm.saved(whatsapp)
+            vm.removed(2)
+
+            assertEquals(1, active())
+            val restarted = restartedOnFile()
+            restarted.started()
+            assertEquals(cameraPhotos, restarted.round.value?.photos)
+        }
+
+    // PR 11, item 2a (page rev 8, the Reviewer's case): removing another goal, above or below, leaves the paused
+    // round of the goal it belongs to paused, after a restart too; removing its own goal ends it.
+    @Test
+    fun removingAnotherGoalKeepsThePausedRoundPaused() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(whatsapp)
+            vm.saved(camera)
+            vm.chose(1)
+            vm.pausedWith(Decision.TRASH)
+            vm.saved(Goal())
+            vm.chose(2)
+            val paused = checkNotNull(vm.paused.value)
+
+            vm.removed(2)
+            vm.removed(0)
+
+            assertEquals(paused, vm.paused.value)
+            assertEquals(listOf(camera), vm.goalList())
+            val restarted = restartedOnFile()
+            assertEquals(paused, restarted.paused.value)
+            restarted.removed(0)
+            assertNull(restarted.paused.value)
         }
 
     private companion object {

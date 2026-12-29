@@ -3,8 +3,8 @@ package io.github.buwe.trashure.photos
 import kotlinx.coroutines.Job
 
 /**
- * Saving and removing the goal. Each step is saved by [keeper] before it counts; neither changes a decision. Only
- * removing the goal in a pause touches the round: it ends there.
+ * Saving, choosing and removing goals. Each step is saved by [keeper] before it counts; none changes a decision.
+ * Only removing the goal of a paused round touches the round: it ends there.
  */
 class GoalSteps internal constructor(
     private val keeper: SortingKeeper,
@@ -13,23 +13,48 @@ class GoalSteps internal constructor(
     /** How many photos [goal] still holds to decide: the number "Neues Ziel" shows while it is chosen. */
     fun count(goal: Goal): Int = goal.open(photos(), keeper.decided.value).size
 
-    /** "Ziel speichern": the next round follows [goal], counted from "0 von …" on. */
-    fun save(goal: Goal): Job = keeper.change { it.copy(goal = goal, goalDone = emptySet(), goalCheered = false) }
+    /**
+     * "Ziel speichern": [goal] joins "Meine Ziele" at the bottom, counted from "0 von …" on. A goal saved before
+     * gets no second row; while it holds photos still open it is chosen instead, as if tapped.
+     */
+    fun save(goal: Goal): Job {
+        val photos = photos()
+        return keeper.change {
+            val index = it.goals.indexOfFirst { saved -> saved.goal == goal }
+            when {
+                index < 0 -> it.copy(goals = it.goals + SavedGoal(goal))
+                it.goalProgress(photos)[index].finished -> it
+                else -> it.copy(chosen = index)
+            }
+        }
+    }
+
+    /** A goal tapped on "Meine Ziele": the next round follows it while it holds photos still open. */
+    fun choose(index: Int): Job = keeper.change { it.copy(chosen = index) }
 
     /**
-     * "Ziel entfernen", offered only while no round is on screen: the next round takes the next photos in order
-     * again. A paused round started for the goal ends as any round does, on "Runde geschafft" with what was
-     * decided so far ([endedEarly]); one started before the goal stays paused. The goal's count is forgotten.
+     * "Ziel entfernen" of the goal at [index], offered only while no round is on screen; its count is forgotten.
+     * A paused round started for it ends as any round does, on "Runde geschafft" with what was decided so far
+     * ([endedEarly]); any other paused round stays paused. The goal tapped stays chosen; if it was this one, the
+     * topmost goal is chosen.
      */
-    fun remove(): Job =
+    fun remove(index: Int): Job =
         keeper.change {
+            val goal = it.goals[index].goal
+            val chosen =
+                when {
+                    index < it.chosen -> it.chosen - 1
+                    index == it.chosen -> 0
+                    else -> it.chosen
+                }
+            val without =
+                it.copy(
+                    goals = it.goals.filterIndexed { i, _ -> i != index },
+                    chosen = chosen,
+                    roundGoal = it.roundGoal.takeUnless { roundGoal -> roundGoal == goal },
+                )
             val round = it.round
-            val withoutGoal = it.copy(goal = null, goalDone = emptySet(), goalCheered = false)
-            if (round?.goal == null) {
-                withoutGoal
-            } else {
-                withoutGoal.copy(round = round.endedEarly(), paused = false)
-            }
+            if (round?.goal == goal) without.copy(round = round.endedEarly(), paused = false) else without
         }
 }
 

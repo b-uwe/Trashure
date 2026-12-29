@@ -104,7 +104,8 @@ class FileSortingStoreTest {
             val saved =
                 sorting.copy(
                     round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
-                    goal = goal,
+                    goals = listOf(SavedGoal(goal)),
+                    roundGoal = goal,
                     paused = true,
                 )
             store().save(saved)
@@ -127,7 +128,8 @@ class FileSortingStoreTest {
         val saved =
             sorting.copy(
                 round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
-                goal = goal,
+                goals = listOf(SavedGoal(goal)),
+                roundGoal = goal,
                 paused = true,
             )
         store().save(saved)
@@ -138,7 +140,7 @@ class FileSortingStoreTest {
     // D before anything was sorted: a goal saved and removed again stays removed after a restart.
     @Test
     fun aGoalRemovedBeforeAnySortingStaysRemovedAfterARestart() {
-        store().save(Sorting.EMPTY.copy(goal = Goal(folders = setOf(ODD_FOLDER))))
+        store().save(Sorting.EMPTY.copy(goals = listOf(SavedGoal(Goal(folders = setOf(ODD_FOLDER))))))
         store().save(Sorting.EMPTY)
 
         assertEquals(Sorting.EMPTY, store().load())
@@ -215,7 +217,7 @@ class FileSortingStoreTest {
 
     @Test
     fun anUnreadableFileMeansNothingSortedNeverACrash() {
-        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002")) {
+        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002", "4")) {
             file.writeText(content)
 
             assertEquals(content, Sorting.EMPTY, store().load())
@@ -258,7 +260,7 @@ class FileSortingStoreTest {
     // PR 10, item 3: a damaged goal line is not half trusted either: a lost year must never widen the goal.
     @Test
     fun aDamagedGoalMeansNothingSorted() {
-        store().save(sorting.copy(goal = Goal(setOf(ODD_FOLDER), YEARS)))
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER), YEARS)))))
         val valid = file.readLines()
         val goalLine = valid.indexOfFirst { it.startsWith("goal\t") }
         // No field for the years at all, a year that is none, a year list with a gap: each is damage, not "Egal".
@@ -269,18 +271,47 @@ class FileSortingStoreTest {
         }
     }
 
-    // PR 11, item 1 after a process death: the goal's count and whether it was cheered come back as they were;
-    // a counted photo the bin already took (no longer in the round, no longer listed) stays counted.
+    // PR 11, item 2a: a damaged count of a goal is not half trusted either: it is no "0 von …".
     @Test
-    fun theGoalsProgressComesBackAfterARestart() {
+    fun aDamagedGoalCountMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER)), setOf(photo(0).uri)))))
+        val valid = file.readLines()
+        val doneLine = valid.indexOfFirst { it.startsWith("goal-done\t") }
+        file.writeText(valid.toMutableList().apply { set(doneLine, valid[doneLine] + "\tx") }.joinToString("\n"))
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    // PR 11, item 2a: a damaged goal tapped in the head is not trusted: none at -1 or beyond the one goal there is
+    // (only without any goal 0 is the start), no crash at the start.
+    @Test
+    fun aDamagedChosenGoalMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
+        val body = file.readLines().drop(1)
+        for (head in listOf("4\t-1", "4\tx", "4\t1")) {
+            file.writeText((listOf(head) + body).joinToString("\n"))
+
+            assertEquals(head, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // PR 11, items 1 and 2a after a process death: every goal comes back in its place with its own count, the
+    // goal tapped and the goal of the last round too (it decides whether "Ziel geschafft!" shows); a counted
+    // photo the bin already took (no longer in the round, no longer listed) stays counted.
+    @Test
+    fun theGoalsAndTheirProgressComeBackAfterARestart() {
         val counted = setOf(photo(0).uri, photo(BINNED).uri)
-        for (cheered in listOf(false, true)) {
-            val saved = sorting.copy(goal = Goal(setOf(ODD_FOLDER), YEARS), goalDone = counted, goalCheered = cheered)
+        val odd = Goal(setOf(ODD_FOLDER), YEARS)
+        val tab = Goal(setOf(TAB_FOLDER, UNNAMED_FOLDER))
+        val goals =
+            listOf(SavedGoal(odd, counted), SavedGoal(Goal()), SavedGoal(tab, setOf(photo(1).uri)))
+        for (chosen in goals.indices) {
+            val saved = sorting.copy(goals = goals, chosen = chosen, roundGoal = goals[chosen].goal)
             store().save(saved)
 
             assertEquals(saved, store().load())
         }
-        val many = sorting.copy(goal = Goal(), goalDone = photos(MANY_CARRIED).mapTo(HashSet()) { it.uri })
+        val many = sorting.copy(goals = listOf(SavedGoal(Goal(), photos(MANY_CARRIED).mapTo(HashSet()) { it.uri })))
         store().save(many)
         assertEquals(many, store().load())
     }
@@ -298,14 +329,18 @@ class FileSortingStoreTest {
         assertEquals(saved, store().load())
     }
 
-    // PR 11, item 1: a file of PR 10 knows no count; it is not guessed at as "0 von …", it counts as nothing
-    // sorted, as any file of another version (data may break before 1.0.0).
+    // PR 11: a file of PR 10 knows no count, one of item 1 only one goal; neither is guessed at, each counts as
+    // nothing sorted, as any file of another version (data may break before 1.0.0).
     @Test
-    fun aFileOfVersionTwoMeansNothingSorted() {
-        store().save(sorting.copy(goal = Goal(setOf(ODD_FOLDER))))
-        file.writeText((listOf("2") + file.readLines().drop(1)).joinToString("\n"))
+    fun aFileOfAnEarlierVersionMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
+        val lines = file.readLines()
+        // 2: PR 10, no count; 3: PR 11 item 1, a single goal.
+        for (version in listOf("2", "3")) {
+            file.writeText((listOf(version) + lines.drop(1)).joinToString("\n"))
 
-        assertEquals(Sorting.EMPTY, store().load())
+            assertEquals(version, Sorting.EMPTY, store().load())
+        }
     }
 
     // A save that cannot be written (e.g. storage full) must not crash the app, nor damage the last saved state.

@@ -74,9 +74,9 @@ fun PhotoAccessRoute(
     val round by viewModel.round.collectAsState()
     val paused by viewModel.paused.collectAsState()
     val decided by viewModel.decided.collectAsState()
-    val goal by viewModel.goal.collectAsState()
-    val goalDone by viewModel.goalDone.collectAsState()
-    val goalCheered by viewModel.goalCheered.collectAsState()
+    val goals by viewModel.savedGoals.collectAsState()
+    val chosen by viewModel.chosen.collectAsState()
+    val roundGoal by viewModel.roundGoal.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
@@ -105,7 +105,7 @@ fun PhotoAccessRoute(
             granted = { photos ->
                 FirstRound(
                     photos = photos,
-                    progress = Progress(decided, goal, goalDone, goalCheered),
+                    progress = Progress(decided, goals, chosen, roundGoal),
                     rounds = Rounds(running = round, paused = paused),
                     loader = thumbnailLoader,
                     actions = roundActions,
@@ -222,6 +222,12 @@ class MessageButton(
     val tag: String? = null,
 )
 
+/** A quieter line below a message's text; [tag] marks it for tests. */
+class MessageHint(
+    val text: String,
+    val tag: String? = null,
+)
+
 /** Shared layout of the message screens: app header on top, the message card in the thumb zone. */
 @Composable
 internal fun MessageScreen(
@@ -234,7 +240,7 @@ internal fun MessageScreen(
     // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
     // reads its title when it appears. A live region would stay silent, as the node is new.
     MessageFrame(paneTitle = title.takeIf { announceTitle }) {
-        MessageCard(title = title, text = text, hint = hint, button = button)
+        MessageCard(title = title, text = text, hint = hint?.let { MessageHint(it) }, button = button)
     }
 }
 
@@ -302,7 +308,7 @@ private fun AppLogo() {
 internal fun MessageCard(
     title: String,
     text: String,
-    hint: String?,
+    hint: MessageHint?,
     button: MessageButton?,
     textTag: String? = null,
 ) {
@@ -334,10 +340,11 @@ internal fun MessageCard(
             )
             hint?.let {
                 Text(
-                    text = it,
+                    text = it.text,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
+                    modifier = if (it.tag == null) Modifier else Modifier.testTag(it.tag),
                 )
             }
             button?.let {

@@ -58,6 +58,8 @@ import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.RoundSteps
+import io.github.buwe.trashure.photos.SavedGoal
+import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.nextRound
 
@@ -81,17 +83,21 @@ class RoundActions(
 )
 
 /**
- * What the start screen counts from: every decision so far, the goal the next round follows, if any, the goal's
- * photos decided since it was saved, and whether "Ziel geschafft!" had its turn.
+ * What the start screen counts from: every decision so far, "Meine Ziele" with the photos counted for each, the
+ * index of the goal tapped last and the goal of the last round, the only one "Ziel geschafft!" may cheer.
  */
 data class Progress(
     val decided: Map<Uri, Decided>,
-    val goal: Goal?,
-    val goalDone: Set<Uri>,
-    val goalCheered: Boolean,
+    val goals: List<SavedGoal>,
+    val chosen: Int,
+    val roundGoal: Goal?,
 ) {
-    /** [goal] with its "x von y" among [photos], or null without a goal. */
-    fun shownGoal(photos: List<Photo>): ShownGoal? = goal?.let { ShownGoal(it, it.progress(goalDone, photos, decided)) }
+    /** "Meine Ziele" among [photos]: each goal with its "x von y", the one active and the one to cheer. */
+    fun shownGoals(photos: List<Photo>): ShownGoals {
+        val sorting = Sorting(round = null, decided = decided, goals = goals, chosen = chosen, roundGoal = roundGoal)
+        val shown = goals.zip(sorting.goalProgress(photos)) { saved, progress -> ShownGoal(saved.goal, progress) }
+        return ShownGoals(shown, sorting.activeGoal(photos), sorting.cheer(photos)?.let { shown[it].goal })
+    }
 }
 
 /** A goal as "Meine Ziele" shows it: with its [progress]. */
@@ -99,6 +105,20 @@ class ShownGoal(
     val goal: Goal,
     val progress: GoalProgress,
 )
+
+/**
+ * "Meine Ziele" as shown: the [goals] in their order, the index of the [active] one, which the next round follows,
+ * if any, and the goal to [cheer], if any.
+ */
+class ShownGoals(
+    val goals: List<ShownGoal>,
+    val active: Int?,
+    val cheer: Goal?,
+) {
+    /** The goal the next round follows, or null: then the next photos come in order. */
+    val activeGoal: Goal?
+        get() = active?.let { goals[it].goal }
+}
 
 /** The round on screen, if any, and the round paused with ✕, if any; never both at once. */
 class Rounds(
@@ -133,7 +153,7 @@ fun FirstRound(
         }
 
         round == null && paused != null -> {
-            PausedScreen(paused, progress.shownGoal(photos), actions, onNewGoal)
+            PausedScreen(paused, progress.shownGoals(photos), actions, onNewGoal)
         }
 
         round == null -> {
@@ -162,17 +182,15 @@ private fun StartScreen(
     onNewGoal: () -> Unit,
 ) {
     val decided = progress.decided
-    val goal = progress.goal
+    val shown = remember(photos, progress) { progress.shownGoals(photos) }
+    // The active goal holds photos still open and gives the round; without one they come in order (B, in 1b).
+    val goal = shown.activeGoal
     val onStart = actions.steps::startRound
     val next = remember(photos, decided, goal) { nextRound(photos, decided, goal) }
     val roundSize = next.photos.size
     val first = decided.isEmpty()
-    // A goal with photos left gives the round; done or empty, the next photos come in order (B, in 1b).
-    val goalOpen = remember(photos, decided, goal) { goal?.open(photos, decided).orEmpty() }
-    val ofGoal = goal.takeIf { goalOpen.isNotEmpty() }
-    val shownGoal = remember(photos, progress) { progress.shownGoal(photos) }
-    // Through and not yet cheered: "Ziel geschafft!" stands in for the goal's card until the next round starts.
-    val cheer = shownGoal?.takeIf { it.progress.finished && !progress.goalCheered }?.goal
+    // "Ziel geschafft!" stands in for the goal's card until the next round starts.
+    val cheer = shown.cheer
     if (roundSize == 0 && !first) {
         AllSortedScreen(trash = next.carried.size, onShowTrash = onStart)
         return
@@ -180,7 +198,7 @@ private fun StartScreen(
     val title =
         when {
             cheer != null -> stringResource(R.string.goal_finished_title)
-            ofGoal != null -> goalName(ofGoal)
+            goal != null -> goalName(goal)
             first -> stringResource(R.string.first_start_title)
             else -> stringResource(R.string.next_start_title)
         }
@@ -191,7 +209,7 @@ private fun StartScreen(
 
             cheer != null -> stringResource(R.string.goal_finished_text, goalName(cheer))
 
-            ofGoal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
+            goal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
 
             first -> pluralStringResource(R.plurals.first_start_text, roundSize, roundSize)
 
@@ -204,34 +222,45 @@ private fun StartScreen(
         // Without photos a goal could hold none: no way into a goal either.
         above = {
             if (roundSize > 0) {
-                MyGoals(shownGoal, onNew = onNewGoal, onRemove = { actions.goals.remove() })
+                MyGoals(shown, onNew = onNewGoal, onChoose = actions.goals::choose, onRemove = actions.goals::remove)
             }
         },
     ) {
         MessageCard(
             title = title,
             text = text,
-            hint = null,
+            // Below the cheer, what the button leads to: the round of the active goal.
+            hint = goal?.takeIf { cheer != null }?.let { nextGoalHint(it, roundSize) },
             button = button.takeIf { roundSize > 0 },
             textTag = GOAL_FINISHED_TAG.takeIf { cheer != null },
         )
     }
 }
 
+/** "Weiter mit <Name>: N Fotos." for the round of [goal], [roundSize] photos. */
+@Composable
+private fun nextGoalHint(
+    goal: Goal,
+    roundSize: Int,
+): MessageHint =
+    MessageHint(pluralStringResource(R.plurals.goal_next_text, roundSize, goalName(goal), roundSize), GOAL_NEXT_TAG)
+
 /**
  * Start screen while a round is paused with ✕: where it stopped, and going on right there. "Meine Ziele" stays:
- * a new goal waits behind the round, removing the goal ends the round.
+ * a goal saved or tapped waits behind the round, removing the round's goal ends the round.
  */
 @Composable
 private fun PausedScreen(
     paused: Round,
-    goal: ShownGoal?,
+    goals: ShownGoals,
     actions: RoundActions,
     onNewGoal: () -> Unit,
 ) {
     MessageFrame(
         paneTitle = null,
-        above = { MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() }) },
+        above = {
+            MyGoals(goals, onNew = onNewGoal, onChoose = actions.goals::choose, onRemove = actions.goals::remove)
+        },
     ) {
         MessageCard(
             title = stringResource(R.string.paused_title),
