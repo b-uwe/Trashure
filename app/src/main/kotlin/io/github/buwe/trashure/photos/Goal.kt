@@ -18,6 +18,29 @@ data class Goal(
         photos: List<Photo>,
         decided: Map<Uri, Decided>,
     ): List<Photo> = photos.filter { matches(it) && decided.stillJudged(it) !in SETTLED }
+
+    /**
+     * "x von y": x the photos of [done] not open again, those no longer among [photos] (in the bin) included,
+     * y those plus the goal's photos still [open].
+     */
+    fun progress(
+        done: Set<Uri>,
+        photos: List<Photo>,
+        decided: Map<Uri, Decided>,
+    ): GoalProgress {
+        val listed = photos.associateBy { it.uri }
+        val counted = done.count { uri -> listed[uri]?.let { decided.stillJudged(it) in SETTLED } ?: true }
+        return GoalProgress(done = counted, total = counted + open(photos, decided).size)
+    }
+}
+
+/** "[done] von [total]" of a goal; [finished] once nothing is open and at least one photo counts. */
+data class GoalProgress(
+    val done: Int,
+    val total: Int,
+) {
+    val finished: Boolean
+        get() = done == total && done > 0
 }
 
 /** Every folder of [photos], the one with the most photos still to decide first; equal ones in library order. */

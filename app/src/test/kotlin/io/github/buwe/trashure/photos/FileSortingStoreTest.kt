@@ -244,6 +244,9 @@ class FileSortingStoreTest {
                 "decided\t$uri\tMAYBE\t1\t2",
                 "decided\t$uri\tTRASH\tsoon\t2",
                 "kept\t$uri\tTRASH\t1\t2",
+                "goal-done\t$uri",
+                "photo\t$uri\t-\t1\t2\t20x3\tCamera",
+                "photo\t$uri\t-\t1\t2\t2023\tCamera\tmore",
             )
         for (line in damaged) {
             file.writeText((valid + line).joinToString("\n"))
@@ -264,6 +267,45 @@ class FileSortingStoreTest {
 
             assertEquals(line, Sorting.EMPTY, store().load())
         }
+    }
+
+    // PR 11, item 1 after a process death: the goal's count and whether it was cheered come back as they were;
+    // a counted photo the bin already took (no longer in the round, no longer listed) stays counted.
+    @Test
+    fun theGoalsProgressComesBackAfterARestart() {
+        val counted = setOf(photo(0).uri, photo(BINNED).uri)
+        for (cheered in listOf(false, true)) {
+            val saved = sorting.copy(goal = Goal(setOf(ODD_FOLDER), YEARS), goalDone = counted, goalCheered = cheered)
+            store().save(saved)
+
+            assertEquals(saved, store().load())
+        }
+        val many = sorting.copy(goal = Goal(), goalDone = photos(MANY_CARRIED).mapTo(HashSet()) { it.uri })
+        store().save(many)
+        assertEquals(many, store().load())
+    }
+
+    // PR 11, item 1: a round's photos come back with their folder and year, so a decision after a restart still
+    // counts for the goal; no folder, an unnamed one, any odd name and no year each stay what they were.
+    @Test
+    fun aRoundsPhotosComeBackWithTheirFolderAndYear() {
+        val folders = listOf(null, UNNAMED_FOLDER, TAB_FOLDER, ODD_FOLDER)
+        val shown = folders.mapIndexed { i, folder -> photo(i).copy(folder = folder, year = YEARS.first()) }
+        val round = Round(shown + photo(folders.size), mapOf(photo(0).uri to Decision.TRASH))
+        val saved = sorting.copy(round = round)
+        store().save(saved)
+
+        assertEquals(saved, store().load())
+    }
+
+    // PR 11, item 1: a file of PR 10 knows no count; it is not guessed at as "0 von …", it counts as nothing
+    // sorted, as any file of another version (data may break before 1.0.0).
+    @Test
+    fun aFileOfVersionTwoMeansNothingSorted() {
+        store().save(sorting.copy(goal = Goal(setOf(ODD_FOLDER))))
+        file.writeText((listOf("2") + file.readLines().drop(1)).joinToString("\n"))
+
+        assertEquals(Sorting.EMPTY, store().load())
     }
 
     // A save that cannot be written (e.g. storage full) must not crash the app, nor damage the last saved state.
@@ -292,6 +334,7 @@ class FileSortingStoreTest {
         const val MANY_FOLDERS = 40
         const val FIRST_YEAR = 1975
         const val LAST_YEAR = 2026
+        const val BINNED = 99
         val YEARS = setOf(2023, 2019)
     }
 

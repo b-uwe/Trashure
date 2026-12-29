@@ -1,8 +1,10 @@
 package io.github.buwe.trashure.ui.photos
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
@@ -33,6 +36,8 @@ import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.photo
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -387,6 +392,82 @@ class GoalsScreenTest {
         rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsEnabled()
     }
 
+    private fun goalProgress(
+        done: Int,
+        total: Int,
+    ) = rule.activity.resources.getQuantityString(R.plurals.goal_progress, total, done, total)
+
+    private fun tapText(id: Int) {
+        rule.onNodeWithText(text(id)).performClick()
+        rule.waitForIdle()
+    }
+
+    // PR 11, item 1 (page rev 6): "Meine Ziele" shows "x von y" from "0 von 2" on; once through, the goal keeps
+    // its tick and the start says "Ziel geschafft!" until the next round of ten begins.
+    @Test
+    fun aGoalShowsItsProgressAndIsCheeredOnceThrough() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(SCREENSHOTS_FOLDER))
+        saveGoal()
+        rule.onNodeWithTag(GOAL_PROGRESS_TAG).assert(hasText(goalProgress(0, SCREENSHOTS)))
+        rule.onAllNodesWithTag(GOAL_DONE_TAG).assertCountEquals(0)
+
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onNodeWithTag(GOAL_FINISHED_TAG).assertExists()
+        rule.onNodeWithTag(GOAL_PROGRESS_TAG).assert(hasText(goalProgress(SCREENSHOTS, SCREENSHOTS)))
+        rule.onNodeWithTag(GOAL_DONE_TAG).assertExists()
+
+        rule.onNodeWithText(startButton(TEN)).performScrollTo().performClick()
+        rule.waitForIdle()
+        pauseRound()
+
+        rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(0)
+        rule.onNodeWithTag(GOAL_DONE_TAG).assertExists()
+    }
+
+    // PR 11, item 1 (page rev 5, "Name über volle Breite"): in the round's head the goal's name takes the whole
+    // row between ✕ and the count, the bar sits in its own row below; a name that fits there is never cut, and
+    // the count is never cut either.
+    @Test
+    fun theGoalsNameTakesTheWholeRowAboveTheBar() {
+        show(library.map { if (it.folder == SCREENSHOTS_FOLDER) it.copy(folder = LONG_FOLDER) else it })
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(LONG_FOLDER))
+        saveGoal()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        val name = rule.onNodeWithTag(ROUND_GOAL_TAG)
+        name.assert(hasText(LONG_FOLDER))
+        assertFalse(name.cut())
+        val count = rule.onNodeWithText(roundProgress(1, SCREENSHOTS))
+        assertFalse(count.cut())
+        val bar = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertTrue(bar.boundsInRoot().top >= name.boundsInRoot().bottom)
+    }
+
+    private fun roundProgress(
+        position: Int,
+        total: Int,
+    ) = rule.activity.resources.getQuantityString(R.plurals.round_progress, total, position, total)
+
+    /** True if the text ends in "…": its line was cut to fit. */
+    private fun SemanticsNodeInteraction.cut(): Boolean {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val laidOut = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        check(laidOut == true)
+        return layouts.single().isLineEllipsized(0)
+    }
+
+    private fun SemanticsNodeInteraction.boundsInRoot() = fetchSemanticsNode().boundsInRoot
+
     // PR 10, item 1: TalkBack announces the change to "Neues Ziel".
     @Test
     fun theNewGoalScreenIsAnnounced() {
@@ -408,5 +489,8 @@ class GoalsScreenTest {
         const val FIRST_YEAR = 1980
         const val FIRST_SHOWN = 2019
         const val YEARS = 6
+
+        // Fits the whole row of a common phone beside ✕ and "1 von 2", not half of it.
+        const val LONG_FOLDER = "Urlaub in der Toskana 2019"
     }
 }

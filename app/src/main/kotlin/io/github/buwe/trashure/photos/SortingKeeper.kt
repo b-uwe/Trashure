@@ -43,6 +43,16 @@ internal class SortingKeeper(
     /** The goal as last saved, or null while there is none. */
     val goal: StateFlow<Goal?> = mutableGoal.asStateFlow()
 
+    private val mutableGoalDone = MutableStateFlow<Set<Uri>>(emptySet())
+
+    /** The goal's photos decided since it was saved, as [Sorting.goalDone]. */
+    val goalDone: StateFlow<Set<Uri>> = mutableGoalDone.asStateFlow()
+
+    private val mutableGoalCheered = MutableStateFlow(false)
+
+    /** Whether "Ziel geschafft!" had its turn, as [Sorting.goalCheered]. */
+    val goalCheered: StateFlow<Boolean> = mutableGoalCheered.asStateFlow()
+
     private val mutableStorageFull = MutableStateFlow(false)
 
     /** True while the last change could not be saved: it does not count until [retry] saves it. */
@@ -126,5 +136,7 @@ internal class SortingKeeper(
             mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
             mutableGoal.value = after.goal
+            mutableGoalDone.value = after.goalDone
+            mutableGoalCheered.value = after.goalCheered
         }
 }

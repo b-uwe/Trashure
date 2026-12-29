@@ -17,6 +17,9 @@ data class Decided(
  * made in [decided], which outlives its round, and the photos [asked] for in Android's bin dialog until it answers,
  * so the answer still counts them when the app was ended meanwhile. A [paused] round waits behind the start screen
  * until the next start continues it. The [goal] chosen for the next rounds stays until the user removes it.
+ * [goalDone] holds the photos of the goal decided as Trash or Treasure since it was saved, kept even once they are
+ * in the bin; [goalCheered] tells that "Ziel geschafft!" had its turn, from the next round after the goal was
+ * through on.
  */
 data class Sorting(
     val round: Round?,
@@ -24,6 +27,8 @@ data class Sorting(
     val asked: List<Uri> = emptyList(),
     val paused: Boolean = false,
     val goal: Goal? = null,
+    val goalDone: Set<Uri> = emptySet(),
+    val goalCheered: Boolean = false,
 ) {
     /** The round on screen: none while [paused]. */
     val shown: Round?
@@ -38,6 +43,7 @@ data class Sorting(
         return copy(
             round = round.decide(shown, decision),
             decided = decided + (photo.uri to Decided(decision, photo.dateModified, photo.size)),
+            goalDone = if (decision in SETTLED && goal?.matches(photo) == true) goalDone + photo.uri else goalDone,
         )
     }
 
@@ -47,10 +53,13 @@ data class Sorting(
      */
     fun undo(): Sorting {
         val photo = round?.lastDecided ?: return this
-        return copy(round = round.undo(), decided = decided - photo.uri)
+        return copy(round = round.undo(), decided = decided - photo.uri, goalDone = goalDone - photo.uri)
     }
 
-    /** A tile tapped on "Runde geschafft", as [Round.toggleLater] allows; the decision changes in both places. */
+    /**
+     * A tile tapped on "Runde geschafft", as [Round.toggleLater] allows; the decision changes in both places.
+     * [goalDone] stays: a photo turned into Später is open again, and [goalProgress] counts no open photo.
+     */
     fun toggleLater(tile: Uri): Sorting {
         val toggled = round?.toggleLater(tile)
         if (toggled == null || toggled == round) return this
@@ -61,6 +70,12 @@ data class Sorting(
             decided = decided + (tile to Decided(decision, photo.dateModified, photo.size)),
         )
     }
+
+    /**
+     * "x von y" of the [goal], or null without one: x the photos of [goalDone] not open again, those in the bin
+     * included, y those plus the goal's photos still open among [photos].
+     */
+    fun goalProgress(photos: List<Photo>): GoalProgress? = goal?.progress(goalDone, photos, decided)
 
     companion object {
         /** Nothing sorted yet. */

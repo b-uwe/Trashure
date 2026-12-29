@@ -75,6 +75,8 @@ fun PhotoAccessRoute(
     val paused by viewModel.paused.collectAsState()
     val decided by viewModel.decided.collectAsState()
     val goal by viewModel.goal.collectAsState()
+    val goalDone by viewModel.goalDone.collectAsState()
+    val goalCheered by viewModel.goalCheered.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
     val roundActions =
         remember(viewModel) {
@@ -103,7 +105,7 @@ fun PhotoAccessRoute(
             granted = { photos ->
                 FirstRound(
                     photos = photos,
-                    progress = Progress(decided, goal),
+                    progress = Progress(decided, goal, goalDone, goalCheered),
                     rounds = Rounds(running = round, paused = paused),
                     loader = thumbnailLoader,
                     actions = roundActions,

@@ -43,6 +43,12 @@ class PhotoAccessViewModel(
     /** The goal the next round follows, or null: then the round takes the next photos in order. */
     val goal: StateFlow<Goal?> = keeper.goal
 
+    /** The goal's photos decided since it was saved: what its "x von y" counts. */
+    val goalDone: StateFlow<Set<Uri>> = keeper.goalDone
+
+    /** Whether "Ziel geschafft!" had its turn: then the start no longer shows it. */
+    val goalCheered: StateFlow<Boolean> = keeper.goalCheered
+
     /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
     val storageFull: StateFlow<Boolean> = keeper.storageFull
 

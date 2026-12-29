@@ -383,6 +383,109 @@ class GoalsViewModelTest {
             assertNull(restartedOnFile().paused.value)
         }
 
+    /** Every photo of the round on screen decided, Trash and Treasure in turn, then "Zurück zum Start". */
+    private fun PhotoAccessViewModel.throughTheRound() {
+        checkNotNull(round.value).photos.forEachIndexed { i, photo ->
+            decided(photo, if (i % 2 == 0) Decision.TRASH else Decision.TREASURE)
+        }
+        steps.leaveRound()
+        settle()
+    }
+
+    private fun progress() = sortingStore.sorting.goalProgress(listed)
+
+    // PR 11, item 1 with a process death in the middle of the goal's round: the file keeps no folder of a
+    // round's photos, yet a decision after the restart counts for the goal as one before it does.
+    @Test
+    fun decisionsCountForTheGoalAcrossARestart() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            vm.decided(cameraPhotos[0], Decision.TRASH)
+
+            val restarted = restartedOnFile()
+            restarted.decided(cameraPhotos[1], Decision.TREASURE)
+
+            assertEquals(GoalProgress(done = 2, total = cameraPhotos.size), progress())
+            restartedOnFile()
+            assertEquals(GoalProgress(done = 2, total = cameraPhotos.size), progress())
+        }
+
+    // PR 11, item 1: a goal made in the pause of a round of ten counts that round's photos of the goal decided
+    // after it was made, never those decided before.
+    @Test
+    fun aGoalMadeInAPauseCountsOnlyWhatIsDecidedAfterwards() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.started()
+            vm.decided(library[0], Decision.TRASH)
+            vm.steps.pauseRound()
+            settle()
+            vm.saved(camera)
+            vm.started()
+            vm.decided(library[1], Decision.TRASH)
+            vm.decided(library[2], Decision.TREASURE)
+
+            // Photo 0 was decided before the goal: neither counted nor open.
+            assertEquals(GoalProgress(done = 1, total = cameraPhotos.size - 1), progress())
+        }
+
+    // PR 11, item 1: saving a new goal starts it at "0 von …"; removing the goal forgets its count, so a goal
+    // made later never inherits it.
+    @Test
+    fun aNewGoalStartsAtZeroAndRemovingForgetsTheCount() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            vm.decided(cameraPhotos[0], Decision.TRASH)
+            vm.steps.pauseRound()
+            settle()
+
+            vm.saved(Goal(folders = setOf(CAMERA, WHATSAPP)))
+            assertEquals(GoalProgress(done = 0, total = LIBRARY - 1), progress())
+
+            vm.removed()
+            vm.saved(camera)
+            assertEquals(GoalProgress(done = 0, total = cameraPhotos.size - 1), progress())
+        }
+
+    // PR 11, item 1: a goal through shows "Ziel geschafft!" until the next round starts, after a process death
+    // too; that round is ten in order as without a goal. A new photo of the goal opens it again, and once through
+    // again it is cheered again.
+    @Test
+    fun aGoalThroughIsCheeredOnceUntilTheNextRoundAndAgainWhenThroughAgain() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            vm.throughTheRound()
+
+            assertEquals(GoalProgress(done = cameraPhotos.size, total = cameraPhotos.size), progress())
+            assertTrue(checkNotNull(progress()).finished)
+            assertFalse(sortingStore.sorting.goalCheered)
+
+            val restarted = restartedOnFile()
+            assertFalse(sortingStore.sorting.goalCheered)
+            restarted.started()
+            assertTrue(sortingStore.sorting.goalCheered)
+            assertEquals(library.filter { it.folder == WHATSAPP }.take(TEN), restarted.round.value?.photos)
+            restarted.throughTheRound()
+
+            val newPhoto = photo(LIBRARY).copy(folder = CAMERA)
+            listed = library + newPhoto
+            assertFalse(checkNotNull(progress()).finished)
+            // The app sees the new photo once it reads the library again, as on its next start.
+            val again = opened()
+            again.started()
+            assertEquals(listOf(newPhoto), again.round.value?.photos)
+            assertFalse(sortingStore.sorting.goalCheered)
+            again.throughTheRound()
+            assertTrue(checkNotNull(progress()).finished)
+            assertFalse(sortingStore.sorting.goalCheered)
+        }
+
     private companion object {
         const val LIBRARY = 30
         const val TEN = 10

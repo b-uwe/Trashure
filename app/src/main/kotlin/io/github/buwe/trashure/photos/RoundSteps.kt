@@ -23,15 +23,18 @@ class RoundSteps internal constructor(
 
     /**
      * Continues the paused round where it stopped; else starts the next round, or with nothing open the Trash
-     * left; without either there is nothing to show.
+     * left; without either there is nothing to show. A new round after the goal was through ends its
+     * "Ziel geschafft!"; one with photos of the goal again lets it be cheered once more.
      */
     fun startRound() {
         val photos = photos()
         keeper.change {
             // The start screen only shows without a round or with a paused one; a paused round whose photos all
             // vanished meanwhile is already gone (Round.continuedWith).
-            val round = it.round ?: nextRound(photos, it.decided, it.goal).takeIf { next -> next.onBoard.isNotEmpty() }
-            it.copy(round = round, paused = false)
+            if (it.round != null) return@change it.copy(paused = false)
+            val next = nextRound(photos, it.decided, it.goal).takeIf { next -> next.onBoard.isNotEmpty() }
+            val cheered = if (next == null) it.goalCheered else it.goalProgress(photos)?.finished == true
+            it.copy(round = next, paused = false, goalCheered = cheered)
         }
     }
 
