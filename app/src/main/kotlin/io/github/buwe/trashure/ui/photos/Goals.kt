@@ -83,7 +83,7 @@ const val GOAL_ROW_TAG = "goal_row"
 /** Test tag of "Weiter mit <Name>: N Fotos." below "Ziel geschafft!". */
 const val GOAL_NEXT_TAG = "goal_next"
 
-/** Test tag of "Ziel geschafft!" on the start screen. */
+/** Test tag of the cheer card's line naming the goal through ("<Name> ist erledigt.") on the start screen. */
 const val GOAL_FINISHED_TAG = "goal_finished"
 
 /** How many folders Was offers before "… N weitere": the ones with the most photos still to decide. */
