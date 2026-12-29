@@ -29,6 +29,7 @@ import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Decision
 import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.GoalSize
 import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.NeverAskedStore
 import io.github.buwe.trashure.photos.Photo
@@ -114,6 +115,32 @@ class GoalsScreenTest {
         rule.waitForIdle()
 
         assertEquals(library.take(CAMERA_PHOTOS), viewModel.round.value?.photos)
+    }
+
+    // PR 12, item 2: "Wie groß?" narrows the folder chosen, the goal's name states the size and the number follows
+    // at once; the saved goal's round
+    // takes exactly its big photos.
+    @Test
+    fun aSizeWithAFolderCountsAtOnceAndMakesTheRound() {
+        val sized = library.mapIndexed { id, shot -> shot.copy(size = if (id % 2 == 0) TEN_MB else TEN_MB - 1) }
+        val ofGoal = sized.filter { it.folder == CAMERA && it.size >= TEN_MB }
+        show(sized)
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(CAMERA))
+        tapTag(sizeOptionTag(GoalSize.FROM_5_MB))
+        shows(text(R.string.goal_from_5_mb))
+        tapTag(sizeOptionTag(GoalSize.FROM_10_MB))
+        shows(text(R.string.goal_from_10_mb))
+        countShows(ofGoal.size)
+        tapTag(sizeOptionTag(GoalSize.ANY))
+        countShows(CAMERA_PHOTOS)
+        tapTag(sizeOptionTag(GoalSize.FROM_10_MB))
+
+        saveGoal()
+        rule.onNodeWithText(startButton(ofGoal.size)).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        assertEquals(ofGoal, viewModel.round.value?.photos)
     }
 
     // D: "Ziel entfernen" in the goal's menu leaves the start as without a goal: ten photos in order.
@@ -626,6 +653,7 @@ class GoalsScreenTest {
         const val CAMERA_PHOTOS = 14
         const val SCREENSHOTS = 2
         const val TEN = 10
+        const val TEN_MB = 10_000_000L
         const val MANY_FOLDERS = 40
         const val FOLDERS = 8
         const val FIRST_YEAR = 1980

@@ -20,8 +20,8 @@ android {
         applicationId = "io.github.buwe.trashure"
         minSdk = 34
         targetSdk = 37
-        versionCode = 18
-        versionName = "0.0.16"
+        versionCode = 19
+        versionName = "0.0.17"
     }
 
     buildTypes {

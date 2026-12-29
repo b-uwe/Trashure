@@ -12,7 +12,7 @@ import java.io.IOException
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
  * Format: the first line is [VERSION] and, after a tab, [Sorting.chosen]. Each goal follows in its order as a
- * [GOAL] line: after a tab its years joined by
+ * [GOAL] line: after a tab the name of its [GoalSize], then its years joined by
  * [LIST_SEPARATOR], empty for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
  * any name, even an empty one, keeps its tabs and line breaks; below it one "[GOAL_DONE] uri" line per photo
  * counted for it. The goal of the last round, if any, follows as a line of the same form led by [ROUND_GOAL]. A
@@ -76,11 +76,11 @@ class FileSortingStore(
 
     private companion object {
         /** A file of another version is not guessed at: it counts as nothing sorted. */
-        const val VERSION = "4"
+        const val VERSION = "5"
         const val HEAD_FIELDS = 2
         const val GOAL = "goal"
         const val LIST_SEPARATOR = ","
-        const val GOAL_MIN_FIELDS = 2
+        const val GOAL_MIN_FIELDS = 3
         const val GOAL_DONE_FIELDS = 2
         const val ROUND_GOAL = "round-goal"
         const val ROUND = "round"
@@ -141,7 +141,8 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal, led by [kind]. */
         fun Goal.toLine(kind: String = GOAL): String =
-            (listOf(kind, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode)).joinToString(SEPARATOR)
+            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode))
+                .joinToString(SEPARATOR)
 
         /** A photo of the round: its [record], then its year and folder, so a goal still knows it after a restart. */
         fun roundRecord(
@@ -240,10 +241,11 @@ class FileSortingStore(
         /** The goal these fields of a goal line hold, its kind first. */
         fun List<String>.toGoal(): Goal {
             require(size >= GOAL_MIN_FIELDS) { "Not a goal" }
-            val years = this[1].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
+            val years = this[2].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
             return Goal(
                 folders = drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
                 years = years.mapTo(LinkedHashSet(), String::toInt),
+                size = GoalSize.valueOf(this[1]),
             )
         }
 

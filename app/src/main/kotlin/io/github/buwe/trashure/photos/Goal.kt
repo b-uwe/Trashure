@@ -4,14 +4,18 @@ import android.net.Uri
 
 /**
  * What the user wants to get through: the photos in any of [folders], in the order chosen, or with none ("Alle")
- * every photo; of those only the ones taken in any of [years], or with none ("Egal") of every year.
+ * every photo; of those only the ones taken in any of [years], or with none ("Egal") of every year, and only the
+ * ones of at least the [size] chosen.
  */
 data class Goal(
     val folders: Set<String> = emptySet(),
     val years: Set<Int> = emptySet(),
+    val size: GoalSize = GoalSize.ANY,
 ) {
     fun matches(photo: Photo): Boolean =
-        (folders.isEmpty() || photo.folder in folders) && (years.isEmpty() || photo.year in years)
+        (folders.isEmpty() || photo.folder in folders) &&
+            (years.isEmpty() || photo.year in years) &&
+            (size == GoalSize.ANY || photo.size >= size.minBytes)
 
     /** The photos of the goal still to decide: none decided as Trash or Treasure, as [nextRound] counts. */
     fun open(
@@ -78,3 +82,18 @@ fun yearRuns(years: Set<Int>): List<IntRange> {
     }
     return runs
 }
+
+/**
+ * "Wie groß?": the least file size of a photo of the goal, in bytes as Android shows them (1 MB = 1,000,000). A
+ * photo of unknown size (0) is of no size but [ANY].
+ */
+enum class GoalSize(
+    val minBytes: Long,
+) {
+    ANY(0),
+    FROM_5_MB(FIVE_MB),
+    FROM_10_MB(TEN_MB),
+}
+
+private const val FIVE_MB = 5_000_000L
+private const val TEN_MB = 10_000_000L

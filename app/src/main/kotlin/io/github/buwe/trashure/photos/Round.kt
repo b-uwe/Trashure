@@ -150,20 +150,27 @@ data class Round(
 /** How many photos a round holds: few enough to decide without fatigue. */
 const val ROUND_SIZE = 10
 
+/** How many photos "Erst mal 200" takes from a large goal as one stage. */
+const val STAGE_SIZE = 200
+
+/** From how many open photos a goal is large: its start offers a stage of [STAGE_SIZE] besides all of them. */
+const val STAGE_FROM = 300
+
 /**
  * The next round: the [ROUND_SIZE] newest photos not decided as Trash or Treasure, as the library already
  * delivers them newest first, so Später comes back. A photo edited since its decision was not the one judged
  * and counts as new. The Trash photos not yet in the bin are [Round.carried]. With a [goal] that still holds
- * open photos the round takes all of them instead.
+ * open photos the round takes all of them instead, or as a stage only the first [limit].
  */
 fun nextRound(
     photos: List<Photo>,
     decided: Map<Uri, Decided>,
     goal: Goal? = null,
+    limit: Int = Int.MAX_VALUE,
 ): Round {
     val (settled, open) = photos.partition { decided.stillJudged(it) in SETTLED }
     val carried = settled.filter { decided.stillJudged(it) == Decision.TRASH }
-    val ofGoal = goal?.let { open.filter(it::matches) }.orEmpty()
+    val ofGoal = goal?.let { open.filter(it::matches).take(limit) }.orEmpty()
     return Round(
         photos = ofGoal.ifEmpty { open.take(ROUND_SIZE) },
         decisions = carried.associate { it.uri to Decision.TRASH },

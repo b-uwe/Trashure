@@ -26,7 +26,12 @@ class RoundSteps internal constructor(
      * ([Sorting.activeGoal]), or with nothing open the Trash left; without either there is nothing to show. A new
      * round ends "Ziel geschafft!", as its goal is another one or none.
      */
-    fun startRound() {
+    fun startRound() = start(limit = Int.MAX_VALUE)
+
+    /** "Erst mal 200": as [startRound], but a new round of the active goal takes only its first [STAGE_SIZE]. */
+    fun startStage() = start(limit = STAGE_SIZE)
+
+    private fun start(limit: Int) {
         val photos = photos()
         keeper.change {
             // The start screen only shows without a round or with a paused one; a paused round whose photos all
@@ -36,7 +41,7 @@ class RoundSteps internal constructor(
             if (paused != null) return@change it.copy(paused = false, roundGoal = paused.goal)
             val goal = it.activeGoal(photos)?.let { index -> it.goals[index].goal }
             val next =
-                nextRound(photos, it.decided, goal).takeIf { next -> next.onBoard.isNotEmpty() }
+                nextRound(photos, it.decided, goal, limit).takeIf { next -> next.onBoard.isNotEmpty() }
                     ?: return@change it.copy(paused = false)
             // The round's goal is the only one "Ziel geschafft!" may name once it is through.
             it.copy(round = next, paused = false, roundGoal = next.goal)

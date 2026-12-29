@@ -58,6 +58,7 @@ import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.RoundSteps
+import io.github.buwe.trashure.photos.STAGE_FROM
 import io.github.buwe.trashure.photos.SavedGoal
 import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
@@ -65,6 +66,9 @@ import io.github.buwe.trashure.photos.nextRound
 
 /** Test tag of "Runde fortsetzen" on the start screen of a paused round. */
 const val RESUME_TAG = "resume"
+
+/** Test tag of "Erst mal 200" on the start screen of a large goal. */
+const val FIRST_STAGE_TAG = "first_stage"
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
@@ -192,6 +196,8 @@ private fun StartScreen(
     // "Ziel geschafft!" stands in for the goal's card until the next round starts, and wins over "Alles sortiert".
     val cheer = shown.cheer
     val trash = next.carried.size
+    // A goal round of STAGE_FROM photos or more may also be taken a stage at a time.
+    val large = next.goal != null && roundSize >= STAGE_FROM
     if (roundSize == 0 && !first && cheer == null) {
         AllSortedScreen(trash = trash, onShowTrash = onStart)
         return
@@ -222,7 +228,11 @@ private fun StartScreen(
             title = startTitle(cheer, goal, first),
             text = text,
             hint = cheer?.let { cheerHint(goal, roundSize) },
-            button = startButton(roundSize, trash, onStart),
+            buttons =
+                listOfNotNull(
+                    startButton(roundSize, trash, large, onStart),
+                    stageButton(large, actions.steps::startStage),
+                ),
             textTag = GOAL_FINISHED_TAG.takeIf { cheer != null },
         )
     }
@@ -255,7 +265,8 @@ private fun PausedScreen(
                     paused.photos.size,
                 ),
             hint = null,
-            button = MessageButton(stringResource(R.string.paused_resume), actions.steps::startRound, RESUME_TAG),
+            buttons =
+                listOf(MessageButton(stringResource(R.string.paused_resume), actions.steps::startRound, RESUME_TAG)),
         )
     }
 }

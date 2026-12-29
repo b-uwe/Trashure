@@ -8,13 +8,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
@@ -22,7 +19,6 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -35,16 +31,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.AppDataReset
 import io.github.buwe.trashure.photos.Photo
@@ -215,19 +208,6 @@ private fun LoadingScreen() {
     }
 }
 
-/** The one action of a message screen. */
-class MessageButton(
-    val label: String,
-    val onClick: () -> Unit,
-    val tag: String? = null,
-)
-
-/** A quieter line below a message's text; [tag] marks it for tests. */
-class MessageHint(
-    val text: String,
-    val tag: String? = null,
-)
-
 /** Shared layout of the message screens: app header on top, the message card in the thumb zone. */
 @Composable
 internal fun MessageScreen(
@@ -240,7 +220,7 @@ internal fun MessageScreen(
     // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
     // reads its title when it appears. A live region would stay silent, as the node is new.
     MessageFrame(paneTitle = title.takeIf { announceTitle }) {
-        MessageCard(title = title, text = text, hint = hint?.let { MessageHint(it) }, button = button)
+        MessageCard(title = title, text = text, hint = hint?.let { MessageHint(it) }, buttons = listOfNotNull(button))
     }
 }
 
@@ -301,65 +281,5 @@ private fun AppLogo() {
             contentDescription = null,
             modifier = Modifier.requiredSize(dimensionResource(R.dimen.app_logo_canvas_size)),
         )
-    }
-}
-
-@Composable
-internal fun MessageCard(
-    title: String,
-    text: String,
-    hint: MessageHint?,
-    button: MessageButton?,
-    textTag: String? = null,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(dimensionResource(R.dimen.card_corner_radius)),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Column(
-            modifier =
-                Modifier.padding(
-                    horizontal = dimensionResource(R.dimen.card_padding_horizontal),
-                    vertical = dimensionResource(R.dimen.card_padding_vertical),
-                ),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
-        ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.headlineSmall,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
-            )
-            Text(
-                text = text,
-                style = MaterialTheme.typography.bodyLarge,
-                textAlign = TextAlign.Center,
-                modifier = if (textTag == null) Modifier else Modifier.testTag(textTag),
-            )
-            hint?.let {
-                Text(
-                    text = it.text,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    textAlign = TextAlign.Center,
-                    modifier = if (it.tag == null) Modifier else Modifier.testTag(it.tag),
-                )
-            }
-            button?.let {
-                Spacer(Modifier.height(dimensionResource(R.dimen.card_button_gap)))
-                Button(
-                    onClick = it.onClick,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = dimensionResource(R.dimen.min_touch_target))
-                            .then(if (it.tag == null) Modifier else Modifier.testTag(it.tag)),
-                ) {
-                    Text(it.label)
-                }
-            }
-        }
     }
 }
