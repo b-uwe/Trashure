@@ -42,6 +42,10 @@ data class Sorting(
     val shown: Round?
         get() = round.takeUnless { paused }
 
+    /** The round waiting behind the start screen: none unless [paused]. */
+    val pausedRound: Round?
+        get() = round.takeIf { paused }
+
     /** Records [decision] for the photo [shown] in the round and among all decisions, as [Round.decide] allows. */
     fun decide(
         shown: Uri,

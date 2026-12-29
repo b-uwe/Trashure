@@ -517,8 +517,8 @@ class GoalsScreenTest {
         rule.onNodeWithText(startButton(CAMERA_PHOTOS)).assertExists()
     }
 
-    // PR 11, item 2a (UX FINAL, page rev 8): a paused round goes on first, though another goal was tapped; once
-    // through, the card names the goal of that round, below it "Weiter mit <Name>: N Fotos." of the goal tapped.
+    // PR 11, item 2a (UX FINAL, page rev 8): once its round is through, the card names the goal of that round,
+    // below it "Weiter mit <Name>: N Fotos." of the goal now on top.
     @Test
     fun theCardNamesTheRoundsGoalAndWhatComesNext() {
         goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(CAMERA)))
@@ -526,19 +526,33 @@ class GoalsScreenTest {
         rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
         rule.waitForIdle()
         rule.onNodeWithText(text(R.string.round_trash)).performClick()
-        rule.waitForIdle()
-        pauseRound()
-        goalRow(1).performScrollTo().performClick()
-        rule.waitForIdle()
-
-        rule.onNodeWithText(text(R.string.paused_resume)).performScrollTo().performClick()
-        rule.waitForIdle()
         rule.onNodeWithText(text(R.string.round_treasure)).performClick()
         rule.waitForIdle()
         tapText(R.string.round_done_button)
 
         rule.onNode(hasTestTag(GOAL_FINISHED_TAG) and hasText(SCREENSHOTS_FOLDER, substring = true)).assertExists()
         rule.onNodeWithTag(GOAL_NEXT_TAG).assert(hasText(goalNext(CAMERA, CAMERA_PHOTOS)))
+    }
+
+    // PR 11, device test (page rev 10, Uwe: „A endet mit Papierkorb-Dialog“): another goal tapped in a pause ends
+    // the paused round on "Runde geschafft"; back at the start the goal tapped is ready, nothing to continue.
+    @Test
+    fun aGoalTappedInAPauseEndsThePausedRoundAndIsReadyNext() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(CAMERA)))
+        show()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.waitForIdle()
+        pauseRound()
+
+        goalRow(1).performScrollTo().performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onAllNodesWithText(text(R.string.paused_resume)).assertCountEquals(0)
+        rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(0)
+        rule.onNodeWithText(startButton(CAMERA_PHOTOS)).assertExists()
     }
 
     // PR 11, item 2a (UX FINAL, page rev 8): a round that leaves two goals through cheers once, for its own goal;

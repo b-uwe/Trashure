@@ -711,27 +711,6 @@ class GoalsViewModelTest {
             assertEquals(whatsappPhotos, vm.round.value?.photos)
         }
 
-    // PR 11, item 2a (UX FINAL, page rev 8): a paused round goes on first and counts for its own goal even when
-    // another goal was tapped in the pause; the goal tapped stays the one after it.
-    @Test
-    fun aPausedRoundGoesOnFirstAndCountsForItsOwnGoal() =
-        runTest(dispatcher) {
-            val vm = opened()
-            vm.saved(camera)
-            vm.saved(whatsapp)
-            vm.pausedWith(Decision.TRASH)
-            vm.chose(1)
-
-            vm.started()
-            assertEquals(cameraPhotos, vm.round.value?.photos)
-            vm.decided(cameraPhotos[1], Decision.TREASURE)
-
-            assertEquals(GoalProgress(done = 2, total = cameraPhotos.size), progress(0))
-            assertEquals(GoalProgress(done = 0, total = whatsappPhotos.size), progress(1))
-            assertEquals(camera, sortingStore.sorting.roundGoal)
-            assertEquals(1, active())
-        }
-
     // PR 11, item 2a: removing a goal above or below the one tapped keeps the tapped one active, after a restart
     // too; the tapped one sits in the middle, so a wrong shift either way shows.
     @Test
@@ -765,7 +744,6 @@ class GoalsViewModelTest {
             vm.chose(1)
             vm.pausedWith(Decision.TRASH)
             vm.saved(Goal())
-            vm.chose(2)
             val paused = checkNotNull(vm.paused.value)
 
             vm.removed(2)
