@@ -102,13 +102,39 @@ data class Sorting(
     }
 
     /**
-     * The index of the goal "Ziel geschafft!" names: the [roundGoal] once through, until the next round starts;
-     * null for no such card. Any other goal through gets its tick without one.
+     * The index of the goal "Ziel geschafft!" names: the [roundGoal] once through by its own round, until the next
+     * round starts; null for no such card. Any other goal through gets its tick without one, and so does the
+     * [roundGoal] while a photo of its round is not Trash or Treasure: then only the gallery took photos away.
      */
     fun cheer(photos: List<Photo>): Int? {
+        if (!roundSettled) return null
         val progress = goalProgress(photos)
         return goals.indices.firstOrNull { goals[it].goal == roundGoal && progress[it].finished }
     }
+
+    /**
+     * The round over, every decision kept: its goal stays the one to cheer only if the round settled all its photos
+     * of the goal; one left Später means the goal was not through by the round, whatever the gallery does later.
+     */
+    fun ended(): Sorting = copy(round = null, roundGoal = roundGoal.takeIf { roundSettled })
+
+    /**
+     * The round going on with only the [photos] still there, as [Round.continuedWith]. A round the gallery alone
+     * ended was not settled by its own decisions: its goal, through or not, is not one to cheer.
+     */
+    fun continuedWith(photos: List<Photo>): Sorting {
+        val going = round?.continuedWith(photos)
+        return copy(round = going, roundGoal = roundGoal.takeIf { going != null || round == null })
+    }
+
+    /**
+     * True without a round, or if every tile of the round in the [roundGoal] is Trash or Treasure: a carried Trash
+     * photo of the goal turned into Später on "Runde geschafft" opens the goal again as one of its own photos does.
+     */
+    private val roundSettled: Boolean
+        get() =
+            round == null ||
+                round.onBoard.none { roundGoal?.matches(it) == true && round.decisions[it.uri] !in SETTLED }
 
     /**
      * The [goals] with [change] applied to the photos counted for the goal [round] counts for, if [photo] lies in

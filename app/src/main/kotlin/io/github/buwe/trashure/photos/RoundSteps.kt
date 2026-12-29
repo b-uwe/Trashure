@@ -80,7 +80,8 @@ class RoundSteps internal constructor(
     fun pauseRound() {
         // A hint still pending would otherwise greet the next start of the round, long after its undo.
         mutableUndone.value = null
-        keeper.change { it.copy(paused = true) }
+        // Paused, the round cannot finish its goal: only the gallery could, and that earns no cheer.
+        keeper.change { it.copy(paused = true, roundGoal = null) }
     }
 
     /** "Zurück zum Start" on "Runde geschafft": the round ends, its decisions stay. */

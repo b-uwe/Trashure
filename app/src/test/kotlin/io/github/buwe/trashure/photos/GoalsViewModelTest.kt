@@ -493,6 +493,90 @@ class GoalsViewModelTest {
             assertEquals(0, cheer())
         }
 
+    // PR 11, fix (page rev 9, Uwe: „Nein, nur der Haken“) after a process death: a goal's round left with its last
+    // photo for later is not through; once that photo leaves the gallery the goal gets its tick, never the card.
+    @Test
+    fun aGoalThroughOutsideItsRoundGetsNoCardAfterARestart() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            cameraPhotos.forEachIndexed { i, photo ->
+                vm.decided(photo, if (i == cameraPhotos.lastIndex) Decision.LATER else Decision.TREASURE)
+            }
+            vm.steps.leaveRound()
+            settle()
+            assertFalse(progress().finished)
+
+            listed = library - cameraPhotos.last()
+            restartedOnFile()
+
+            assertTrue(progress().finished)
+            assertNull(cheer())
+        }
+
+    // PR 11, fix (page rev 9): a goal through and cheered, removed and made anew, is "0 von 0" and through, but
+    // not by a round of its own: its tick, no card.
+    @Test
+    fun aGoalMadeAgainAfterItWasThroughGetsNoCard() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            vm.throughTheRound()
+            assertEquals(0, cheer())
+
+            vm.removed(0)
+            vm.saved(camera)
+
+            assertTrue(progress().finished)
+            assertNull(cheer())
+        }
+
+    // PR 11, fix (page rev 9, Uwe: „Nein, nur der Haken“): a Trash photo carried into the goal's round and put to
+    // Später on "Runde geschafft" leaves the goal open; once it leaves the gallery the goal gets its tick, no card.
+    @Test
+    fun aCarriedPhotoPutToLaterKeepsTheRoundFromFinishingItsGoal() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            val carried = cameraPhotos.first()
+            cameraPhotos.forEach { vm.decided(it, if (it == carried) Decision.TRASH else Decision.LATER) }
+            vm.steps.leaveRound()
+            settle()
+            vm.started()
+            assertEquals(listOf(carried), checkNotNull(vm.round.value).carried)
+            (cameraPhotos - carried).forEach { vm.decided(it, Decision.TREASURE) }
+            vm.steps.toggleLater(carried.uri)
+            settle()
+            vm.steps.leaveRound()
+            settle()
+
+            listed = library - carried
+
+            assertTrue(progress().finished)
+            assertNull(cheer())
+        }
+
+    // PR 11, fix (page rev 9, Uwe: „Nein, nur der Haken“): a running round of the goal whose other photos leave the
+    // gallery meanwhile ends without the round finishing the goal: the goal gets its tick, no card.
+    @Test
+    fun aRoundWhosePhotosLeaveTheGalleryDoesNotCheerItsGoal() =
+        runTest(dispatcher) {
+            val vm = opened()
+            vm.saved(camera)
+            vm.started()
+            vm.decided(cameraPhotos.first(), Decision.TRASH)
+
+            listed = library - cameraPhotos.drop(1).toSet()
+            vm.refresh(granted = true, rationale = false)
+            settle()
+
+            assertTrue(progress().finished)
+            assertNull(cheer())
+        }
+
     private val whatsapp = Goal(folders = setOf(WHATSAPP))
     private val whatsappPhotos = library.filter { it.folder == WHATSAPP }
 

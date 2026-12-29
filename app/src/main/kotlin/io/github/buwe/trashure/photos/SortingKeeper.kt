@@ -86,7 +86,7 @@ internal class SortingKeeper(
     suspend fun settledRound(): Round? = lock.withLock { mutableRound.value.takeUnless { mutableStorageFull.value } }
 
     /** Back to the start screen; every decision of the round stays. */
-    fun endRound(): Job = change { it.copy(round = null) }
+    fun endRound(): Job = change { it.ended() }
 
     /**
      * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
@@ -105,7 +105,7 @@ internal class SortingKeeper(
         var asked = emptyList<Uri>()
         change { sorting ->
             asked = sorting.asked
-            sorting.copy(round = sorting.round.takeUnless { allowed }, asked = emptyList())
+            (if (allowed) sorting.ended() else sorting).copy(asked = emptyList())
         }.join()
         return asked
     }

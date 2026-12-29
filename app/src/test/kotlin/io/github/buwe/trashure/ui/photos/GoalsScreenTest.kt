@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -556,6 +557,30 @@ class GoalsScreenTest {
         rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(1)
         rule.onAllNodesWithTag(GOAL_DONE_TAG, useUnmergedTree = true).assertCountEquals(2)
         rule.onAllNodesWithTag(GOAL_NEXT_TAG).assertCountEquals(0)
+    }
+
+    // PR 11, fix (page rev 9, Uwe: „Beides in einer Karte“): a goal's round that decides the last open photos of
+    // all shows "Ziel geschafft!", below it what "Alles sortiert" says and its bin button, no start; "Meine Ziele"
+    // stays with its list and "+ Neues Ziel".
+    @Test
+    fun aGoalThatSortsTheLastPhotosIsCheeredAboveAllSorted() {
+        val screenshots = library.filter { it.folder == SCREENSHOTS_FOLDER }
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)))
+        show(screenshots)
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        val card = rule.onNodeWithTag(GOAL_FINISHED_TAG)
+        rule.onNodeWithText(text(R.string.all_sorted_text)).assertExists()
+        val bin = rule.activity.resources.getQuantityString(R.plurals.all_sorted_trash_button, 1, 1)
+        assertTrue(rule.onNodeWithText(bin).boundsInRoot().top >= card.boundsInRoot().bottom)
+        rule.onAllNodesWithText(startButton(TEN)).assertCountEquals(0)
+        rule.onAllNodesWithTag(GOAL_ROW_TAG).assertCountEquals(1)
+        rule.onNodeWithTag(NEW_GOAL_TAG).assertExists()
     }
 
     // PR 10, item 1: TalkBack announces the change to "Neues Ziel".

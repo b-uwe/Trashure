@@ -189,25 +189,19 @@ private fun StartScreen(
     val next = remember(photos, decided, goal) { nextRound(photos, decided, goal) }
     val roundSize = next.photos.size
     val first = decided.isEmpty()
-    // "Ziel geschafft!" stands in for the goal's card until the next round starts.
+    // "Ziel geschafft!" stands in for the goal's card until the next round starts, and wins over "Alles sortiert".
     val cheer = shown.cheer
-    if (roundSize == 0 && !first) {
-        AllSortedScreen(trash = next.carried.size, onShowTrash = onStart)
+    val trash = next.carried.size
+    if (roundSize == 0 && !first && cheer == null) {
+        AllSortedScreen(trash = trash, onShowTrash = onStart)
         return
     }
-    val title =
-        when {
-            cheer != null -> stringResource(R.string.goal_finished_title)
-            goal != null -> goalName(goal)
-            first -> stringResource(R.string.first_start_title)
-            else -> stringResource(R.string.next_start_title)
-        }
     val text =
         when {
+            cheer != null -> stringResource(R.string.goal_finished_text, goalName(cheer))
+
             // Nothing to sort: a button would only lead into an empty round.
             roundSize == 0 -> stringResource(R.string.first_start_no_photos)
-
-            cheer != null -> stringResource(R.string.goal_finished_text, goalName(cheer))
 
             goal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
 
@@ -215,35 +209,24 @@ private fun StartScreen(
 
             else -> pluralStringResource(R.plurals.next_start_text, roundSize, roundSize)
         }
-    val button =
-        MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart)
     MessageFrame(
         paneTitle = null,
         // Without photos a goal could hold none: no way into a goal either.
         above = {
-            if (roundSize > 0) {
+            if (roundSize > 0 || cheer != null) {
                 MyGoals(shown, onNew = onNewGoal, onChoose = actions.goals::choose, onRemove = actions.goals::remove)
             }
         },
     ) {
         MessageCard(
-            title = title,
+            title = startTitle(cheer, goal, first),
             text = text,
-            // Below the cheer, what the button leads to: the round of the active goal.
-            hint = goal?.takeIf { cheer != null }?.let { nextGoalHint(it, roundSize) },
-            button = button.takeIf { roundSize > 0 },
+            hint = cheer?.let { cheerHint(goal, roundSize) },
+            button = startButton(roundSize, trash, onStart),
             textTag = GOAL_FINISHED_TAG.takeIf { cheer != null },
         )
     }
 }
-
-/** "Weiter mit <Name>: N Fotos." for the round of [goal], [roundSize] photos. */
-@Composable
-private fun nextGoalHint(
-    goal: Goal,
-    roundSize: Int,
-): MessageHint =
-    MessageHint(pluralStringResource(R.plurals.goal_next_text, roundSize, goalName(goal), roundSize), GOAL_NEXT_TAG)
 
 /**
  * Start screen while a round is paused with ✕: where it stopped, and going on right there. "Meine Ziele" stays:

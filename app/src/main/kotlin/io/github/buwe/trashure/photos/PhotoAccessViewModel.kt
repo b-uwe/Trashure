@@ -106,7 +106,7 @@ class PhotoAccessViewModel(
                     try {
                         val photos = withContext(ioDispatcher) { photoLibrary.photos() }
                         // Before the list shows: a photo deleted or deselected meanwhile leaves the round.
-                        keeper.change { it.copy(round = it.round?.continuedWith(photos)) }.join()
+                        keeper.change { it.continuedWith(photos) }.join()
                         PhotoAccessState.Granted(photos)
                     } catch (_: SecurityException) {
                         // Revoked while loading: show the "no access" screen; the next refresh corrects it.

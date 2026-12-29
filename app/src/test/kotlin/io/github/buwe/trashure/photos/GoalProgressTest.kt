@@ -146,6 +146,20 @@ class GoalProgressTest {
         assertEquals(0, again.progressOf(library, 0).done)
     }
 
+    // PR 11, fix (page rev 9, Uwe: „Nein, nur der Haken“): "Ziel geschafft!" only for a goal its own round
+    // finished; one whose last open photo leaves the gallery after the round gets its tick without the card.
+    @Test
+    fun aGoalThroughOnlyBecauseItsLastPhotoWentIsNotCheered() {
+        val shown = cameraPhotos.take(2)
+        val finishedByRound = madeFor(shown).decided(Decision.TRASH, Decision.TREASURE)
+        val leftOpen = madeFor(shown).decided(Decision.TRASH, Decision.LATER)
+
+        assertEquals(0, finishedByRound.cheer(shown))
+        val gone = shown.take(1)
+        assertTrue(leftOpen.progressOf(gone).finished)
+        assertNull(leftOpen.cheer(gone))
+    }
+
     private fun decidedIn(vararg folders: String) =
         library
             .filter { it.folder in folders }
