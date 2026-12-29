@@ -295,6 +295,15 @@ class FileSortingStoreTest {
         }
     }
 
+    // PR 11, slice D: a counted photo without a decision of its own can only come from a damaged file: it is not
+    // trusted, nothing sorted instead of a crash wherever the goal shows its progress.
+    @Test
+    fun aCountedPhotoWithoutADecisionMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER)), done = setOf(photo(9).uri)))))
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
     // PR 11, items 1 and 2a after a process death: every goal comes back in its place with its own count, the
     // goal tapped and the goal of the last round too (it decides whether "Ziel geschafft!" shows); a counted
     // photo the bin already took (no longer in the round, no longer listed) stays counted.
@@ -305,13 +314,15 @@ class FileSortingStoreTest {
         val tab = Goal(setOf(TAB_FOLDER, UNNAMED_FOLDER))
         val goals =
             listOf(SavedGoal(odd, counted), SavedGoal(Goal()), SavedGoal(tab, setOf(photo(1).uri)))
+        val binned = sorting.decided + (photo(BINNED).uri to decided(BINNED, Decision.TRASH))
         for (chosen in goals.indices) {
-            val saved = sorting.copy(goals = goals, chosen = chosen, roundGoal = goals[chosen].goal)
+            val saved = sorting.copy(decided = binned, goals = goals, chosen = chosen, roundGoal = goals[chosen].goal)
             store().save(saved)
 
             assertEquals(saved, store().load())
         }
-        val many = sorting.copy(goals = listOf(SavedGoal(Goal(), photos(MANY_CARRIED).mapTo(HashSet()) { it.uri })))
+        val all = photos(MANY_CARRIED).associate { it.uri to Decided(Decision.TREASURE, it.dateModified, it.size) }
+        val many = sorting.copy(decided = all, goals = listOf(SavedGoal(Goal(), all.keys)))
         store().save(many)
         assertEquals(many, store().load())
     }

@@ -90,6 +90,17 @@ class GoalProgressTest {
         assertEquals(2, later.toggleLater(cameraPhotos[0].uri).progressOf(library).done)
     }
 
+    // PR 11, slice D (reviewer finding Goal.kt:32): a photo of the goal put back to Später on "Runde geschafft" and
+    // then deleted in the gallery was never sorted: it does not count as done.
+    @Test
+    fun aPhotoPutToLaterAndThenDeletedDoesNotCountAsDone() {
+        val shown = cameraPhotos.take(2)
+        val putToLater = madeFor(shown).decided(Decision.TRASH, Decision.TREASURE).toggleLater(shown[0].uri)
+        val gone = library - shown[0]
+
+        assertEquals(GoalProgress(done = 1, total = cameraPhotos.size - 1), putToLater.progressOf(gone))
+    }
+
     // A binned Trash photo leaves MediaStore, yet stays counted: binning never makes progress go backwards.
     @Test
     fun aBinnedTrashPhotoStaysCounted() {

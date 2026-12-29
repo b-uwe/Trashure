@@ -195,9 +195,12 @@ class FileSortingStore(
                     carried = inRound.filter { it.carried }.map { it.photo },
                     goal = roundGoal,
                 )
+            val decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided }
+            // A damaged file must not count a photo it holds no decision for: it counts as nothing sorted.
+            require(goals.all { decided.keys.containsAll(it.done) }) { "Counted photo not kept" }
             return Sorting(
                 round = round.takeIf { hasRound },
-                decided = records.filterIsInstance<Record.Kept>().associate { it.uri to it.decided },
+                decided = decided,
                 // A file from before the bin dialog was kept has no such record: nothing asked.
                 asked = records.filterIsInstance<Record.Asked>().map { it.uri },
                 paused = paused,

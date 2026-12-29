@@ -20,8 +20,10 @@ data class Goal(
     ): List<Photo> = photos.filter { matches(it) && decided.stillJudged(it) !in SETTLED }
 
     /**
-     * "x von y": x the photos of [done] not open again, those no longer among [photos] (in the bin) included,
-     * y those plus the goal's photos still [open].
+     * "x von y": x the photos of [done] not open again, those no longer among [photos] (in the bin) included
+     * while last decided as Trash or Treasure, never as Später; y those plus the goal's photos still [open].
+     * Every photo in [done] has its entry in [decided]: only [Sorting.undo] takes one out, and from [done] too;
+     * a file read without it counts as nothing sorted.
      */
     fun progress(
         done: Set<Uri>,
@@ -29,7 +31,11 @@ data class Goal(
         decided: Map<Uri, Decided>,
     ): GoalProgress {
         val listed = photos.associateBy { it.uri }
-        val counted = done.count { uri -> listed[uri]?.let { decided.stillJudged(it) in SETTLED } ?: true }
+        val counted =
+            done.count { uri ->
+                listed[uri]?.let { decided.stillJudged(it) in SETTLED }
+                    ?: (decided.getValue(uri).decision in SETTLED)
+            }
         return GoalProgress(done = counted, total = counted + open(photos, decided).size)
     }
 }
