@@ -55,6 +55,12 @@
         <item quantity="one">%d Foto sortieren</item>
         <item quantity="other">%d Fotos sortieren</item>
     </plurals>
+    <!-- Offered only from STAGE_FROM photos on, so "one" never shows; German needs no other form. -->
+    <plurals name="all_of_goal_button">
+        <item quantity="one">Alle %d sortieren</item>
+        <item quantity="other">Alle %d sortieren</item>
+    </plurals>
+    <string name="first_stage_button">Erst mal %d</string>
 
     <string name="goals_title">Meine Ziele</string>
     <string name="goals_none">Noch kein Ziel. Ohne Ziel kommen die Fotos wie heute der Reihe nach, 10 pro Runde.</string>

@@ -33,6 +33,37 @@ internal class AppOnStores(
         settle()
         return vm
     }
+
+    // The steps tests take, each let finish; a test reaches them with AppOnStores as its receiver.
+
+    /** [goal] saved on "Neues Ziel". */
+    fun PhotoAccessViewModel.saved(goal: Goal) {
+        goals.save(goal)
+        settle()
+    }
+
+    /** The start button tapped. */
+    fun PhotoAccessViewModel.started() {
+        steps.startRound()
+        settle()
+    }
+
+    /** "Erst mal 200" tapped. */
+    fun PhotoAccessViewModel.stageStarted() {
+        steps.startStage()
+        settle()
+    }
+
+    fun PhotoAccessViewModel.decided(
+        photo: Photo,
+        decision: Decision,
+    ) {
+        steps.decide(photo.uri, decision)
+        settle()
+    }
+
+    /** "x von y" of the goal in row [index] of "Meine Ziele". */
+    fun progress(index: Int) = sortingStore.sorting.goalProgress(library())[index]
 }
 
 /** Access was never asked for, so nothing about earlier answers is known. */

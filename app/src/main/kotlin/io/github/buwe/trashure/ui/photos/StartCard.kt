@@ -5,8 +5,9 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.STAGE_SIZE
 
-// The pieces of the start card that change with the goals: its title, the hint below the cheer, its button.
+// The pieces of the start card that change with the goals: its title, the hint below the cheer, its buttons.
 
 /** The start card's title: the [cheer] first, then the active [goal], then whether this is the [first] round. */
 @Composable
@@ -37,14 +38,22 @@ internal fun cheerHint(
         else -> null
     }
 
-/** The next round's [roundSize] photos; with none, the [trash] left for the bin as on "Alles sortiert". */
+/**
+ * The next round's [roundSize] photos, "Alle N" when it is [large]; with none, the [trash] left for the bin as on
+ * "Alles sortiert".
+ */
 @Composable
 internal fun startButton(
     roundSize: Int,
     trash: Int,
+    large: Boolean,
     onStart: () -> Unit,
 ): MessageButton? =
     when {
+        large -> {
+            MessageButton(pluralStringResource(R.plurals.all_of_goal_button, roundSize, roundSize), onStart)
+        }
+
         roundSize > 0 -> {
             MessageButton(
                 pluralStringResource(R.plurals.first_start_button, roundSize, roundSize),
@@ -59,6 +68,22 @@ internal fun startButton(
         else -> {
             null
         }
+    }
+
+/** "Erst mal 200" beside the start of a [large] goal round; null for any other round. */
+@Composable
+internal fun stageButton(
+    large: Boolean,
+    onStage: () -> Unit,
+): MessageButton? =
+    if (large) {
+        MessageButton(
+            stringResource(R.string.first_stage_button, STAGE_SIZE),
+            onStage,
+            FIRST_STAGE_TAG,
+        )
+    } else {
+        null
     }
 
 /** "Weiter mit <Name>: N Fotos." for the round of [goal], [roundSize] photos. */

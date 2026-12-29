@@ -292,7 +292,7 @@ private fun GoalCount(
                 stringResource(R.string.new_goal_empty)
             },
         hint = null,
-        button = null,
+        buttons = emptyList(),
         textTag = if (count > 0) GOAL_COUNT_TAG else GOAL_EMPTY_TAG,
     )
 }
