@@ -29,6 +29,7 @@ import androidx.compose.ui.res.dimensionResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
@@ -125,7 +126,8 @@ private fun GoalProgressRow(progress: GoalProgress) {
     ) {
         // Nothing to count yet ("0 von 0") is an empty bar, never a division by zero.
         val share = if (progress.total == 0) 0f else progress.done.toFloat() / progress.total
-        Box(modifier = Modifier.weight(1f)) { ProgressBar(share) }
+        // TalkBack reads "x von y" beside it; the bar shows the same and stays silent, as in the round's header.
+        Box(modifier = Modifier.weight(1f).clearAndSetSemantics {}) { ProgressBar(share) }
         Text(
             text = pluralStringResource(R.plurals.goal_progress, progress.total, progress.done, progress.total),
             style = MaterialTheme.typography.bodyMedium,

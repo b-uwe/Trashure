@@ -583,6 +583,19 @@ class GoalsScreenTest {
         rule.onNodeWithTag(NEW_GOAL_TAG).assertExists()
     }
 
+    // PR 11, slice C (UX FINAL): TalkBack reads a goal row as its name and "x von y", the bar beside it adds no
+    // second, percent reading of the same.
+    @Test
+    fun aGoalsBarIsNotReadOutBesideItsCount() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)))
+        show()
+
+        // The merged row is what TalkBack reads: it must not take on the bar's range.
+        val noRange = SemanticsMatcher.keyNotDefined(SemanticsProperties.ProgressBarRangeInfo)
+        rule.onNodeWithTag(GOAL_ROW_TAG).assert(noRange)
+        rule.onNodeWithTag(GOAL_PROGRESS_TAG, useUnmergedTree = true).assert(hasText(goalProgress(0, SCREENSHOTS)))
+    }
+
     // PR 10, item 1: TalkBack announces the change to "Neues Ziel".
     @Test
     fun theNewGoalScreenIsAnnounced() {
