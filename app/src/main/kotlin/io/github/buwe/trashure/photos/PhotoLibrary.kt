@@ -7,6 +7,7 @@ import android.database.CursorWindowAllocationException
 import android.database.SQLException
 import android.database.StaleDataException
 import android.provider.MediaStore.Images.Media
+import java.util.Calendar
 
 private val PROJECTION =
     arrayOf(Media._ID, Media.DATE_TAKEN, Media.DATE_ADDED, Media.DATE_MODIFIED, Media.SIZE, Media.BUCKET_DISPLAY_NAME)
@@ -28,7 +29,7 @@ class PhotoLibraryUnavailableException(
 /**
  * Lists the images MediaStore lets the app see. MediaStore's defaults already leave out videos,
  * trashed and pending items. Only ids, dates, sizes and folder names are read, never paths or image data;
- * the capture dates live only until the list is sorted.
+ * of the capture dates only the year is kept.
  */
 class MediaStorePhotoLibrary(
     private val resolver: ContentResolver,
@@ -68,6 +69,7 @@ class MediaStorePhotoLibrary(
                         dateModified = row.dateModified,
                         size = row.size,
                         folder = row.folder,
+                        year = row.year,
                     )
                 }
         }
@@ -79,6 +81,7 @@ class MediaStorePhotoLibrary(
         val dateModified: Long,
         val size: Long,
         val folder: String?,
+        val year: Int?,
     )
 
     private fun Cursor.readRows(): List<Row> {
@@ -92,10 +95,18 @@ class MediaStorePhotoLibrary(
         while (moveToNext()) {
             // DATE_TAKEN counts milliseconds and may be missing (null or 0);
             // DATE_ADDED counts seconds, so it is scaled to the same unit.
+            // The year falls back to the last change, not to DATE_ADDED: after moving phones every photo
+            // was added in the same year.
             val takenMillis = getLong(taken)
+            val modifiedSeconds = getLong(modified)
             val sortKey = if (takenMillis > 0) takenMillis else getLong(added) * MILLIS_PER_SECOND
-            rows += Row(getLong(id), sortKey, getLong(modified), getLong(size), getString(folder))
+            val yearMillis = if (takenMillis > 0) takenMillis else modifiedSeconds * MILLIS_PER_SECOND
+            val year = yearMillis.takeIf { it > 0 }?.let(::yearOf)
+            rows += Row(getLong(id), sortKey, modifiedSeconds, getLong(size), getString(folder), year)
         }
         return rows
     }
 }
+
+/** The year [millis] falls in on this phone's clock. */
+private fun yearOf(millis: Long): Int = Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.YEAR)

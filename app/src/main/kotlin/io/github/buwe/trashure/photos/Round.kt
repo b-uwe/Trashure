@@ -11,12 +11,14 @@ enum class Decision { TRASH, TREASURE, LATER }
  * [takenBack] holds the Trash photos turned into Später on "Runde geschafft": they keep their tile.
  * [carried] holds the Trash photos of earlier rounds not yet in the bin: never decided again, they wait on
  * "Runde geschafft" with their decision in [decisions].
+ * [goal] is the goal the round was started for, or null if it takes the next photos in order.
  */
 data class Round(
     val photos: List<Photo>,
     val decisions: Map<Uri, Decision> = emptyMap(),
     val takenBack: Set<Uri> = emptySet(),
     val carried: List<Photo> = emptyList(),
+    val goal: Goal? = null,
 ) {
     /** Every photo that can get a tile on "Runde geschafft": the carried ones, then the round's own. */
     val onBoard: List<Photo>
@@ -136,7 +138,7 @@ data class Round(
      */
     fun reconciledWith(visible: List<Photo>): Round {
         val visibleUris = visible.mapTo(HashSet()) { it.uri }
-        return Round(
+        return copy(
             photos = photos.filter { it.uri in visibleUris },
             decisions = decisions.filterKeys { it in visibleUris },
             takenBack = takenBack.filterTo(HashSet()) { it in visibleUris },
@@ -166,6 +168,7 @@ fun nextRound(
         photos = ofGoal.ifEmpty { open.take(ROUND_SIZE) },
         decisions = carried.associate { it.uri to Decision.TRASH },
         carried = carried,
+        goal = goal.takeIf { ofGoal.isNotEmpty() },
     )
 }
 

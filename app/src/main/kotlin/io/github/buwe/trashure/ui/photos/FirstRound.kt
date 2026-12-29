@@ -49,6 +49,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
@@ -64,6 +65,9 @@ const val RESUME_TAG = "resume"
 
 /** Test tag of the photo area in a round; the photo itself may still be loading. */
 const val ROUND_PHOTO_TAG = "round_photo"
+
+/** Test tag of the goal's name in the head of a round started for it. */
+const val ROUND_GOAL_TAG = "round_goal"
 
 /**
  * What the buttons do: every step inside the round, at its end asking Android to bin the Trash, and on the start
@@ -102,11 +106,32 @@ fun FirstRound(
     val round = rounds.running
     val paused = rounds.paused
     val current = round?.current
+    // Reached from the start screen and from a pause alike; it ends with a goal saved or without one.
+    var newGoal by rememberSaveable { mutableStateOf(false) }
+    val onNewGoal = { newGoal = true }
     when {
-        round == null && paused != null -> PausedScreen(paused, actions.steps::startRound)
-        round == null -> StartScreen(photos, progress, actions)
-        current == null -> RoundDoneScreen(round, photos, loader, actions)
-        else -> RoundScreen(round, current, loader, actions)
+        round == null && newGoal -> {
+            NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
+                actions.goals.save(it)
+                newGoal = false
+            }, onBack = { newGoal = false })
+        }
+
+        round == null && paused != null -> {
+            PausedScreen(paused, progress.goal, actions, onNewGoal)
+        }
+
+        round == null -> {
+            StartScreen(photos, progress, actions, onNewGoal)
+        }
+
+        current == null -> {
+            RoundDoneScreen(round, photos, loader, actions)
+        }
+
+        else -> {
+            RoundScreen(round, current, loader, actions)
+        }
     }
 }
 
@@ -119,15 +144,8 @@ private fun StartScreen(
     photos: List<Photo>,
     progress: Progress,
     actions: RoundActions,
+    onNewGoal: () -> Unit,
 ) {
-    var newGoal by rememberSaveable { mutableStateOf(false) }
-    if (newGoal) {
-        NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
-            actions.goals.save(it)
-            newGoal = false
-        }, onBack = { newGoal = false })
-        return
-    }
     val decided = progress.decided
     val goal = progress.goal
     val onStart = actions.steps::startRound
@@ -164,24 +182,41 @@ private fun StartScreen(
         paneTitle = null,
         // Without photos a goal could hold none: no way into a goal either.
         above = {
-            if (roundSize > 0) MyGoals(goal, onNew = { newGoal = true }, onRemove = { actions.goals.remove() })
+            if (roundSize > 0) MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() })
         },
     ) {
         MessageCard(title = title, text = text, hint = null, button = button.takeIf { roundSize > 0 })
     }
 }
 
-/** Start screen while a round is paused with ✕: where it stopped, and going on right there. */
+/**
+ * Start screen while a round is paused with ✕: where it stopped, and going on right there. "Meine Ziele" stays:
+ * a new goal waits behind the round, removing the goal ends the round.
+ */
 @Composable
 private fun PausedScreen(
     paused: Round,
-    onResume: () -> Unit,
+    goal: Goal?,
+    actions: RoundActions,
+    onNewGoal: () -> Unit,
 ) {
-    MessageScreen(
-        title = stringResource(R.string.paused_title),
-        text = pluralStringResource(R.plurals.paused_position, paused.photos.size, paused.position, paused.photos.size),
-        button = MessageButton(stringResource(R.string.paused_resume), onResume, RESUME_TAG),
-    )
+    MessageFrame(
+        paneTitle = null,
+        above = { MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() }) },
+    ) {
+        MessageCard(
+            title = stringResource(R.string.paused_title),
+            text =
+                pluralStringResource(
+                    R.plurals.paused_position,
+                    paused.photos.size,
+                    paused.position,
+                    paused.photos.size,
+                ),
+            hint = null,
+            button = MessageButton(stringResource(R.string.paused_resume), actions.steps::startRound, RESUME_TAG),
+        )
+    }
 }
 
 /** Board 2: the round shows one photo at a time, with the sort buttons below. */
@@ -204,7 +239,7 @@ private fun RoundScreen(
                 .padding(dimensionResource(R.dimen.round_padding)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_spacing)),
     ) {
-        RoundHeader(position = position, total = total, onClose = actions.steps::pauseRound)
+        RoundHeader(position = position, total = total, goal = round.goal, onClose = actions.steps::pauseRound)
         // The hint floats over the photo: the buttons must not move under a finger deciding right after the undo.
         Box(modifier = Modifier.weight(1f)) {
             RoundPhoto(
@@ -227,6 +262,7 @@ private fun RoundScreen(
 private fun RoundHeader(
     position: Int,
     total: Int,
+    goal: Goal?,
     onClose: () -> Unit,
 ) {
     Row(
@@ -237,6 +273,16 @@ private fun RoundHeader(
             Icon(
                 painter = painterResource(R.drawable.ic_close),
                 contentDescription = stringResource(R.string.round_close),
+            )
+        }
+        // The goal's name gives way with "…", never the count beside it.
+        if (goal != null) {
+            Text(
+                text = goalName(goal),
+                style = MaterialTheme.typography.bodyMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false).testTag(ROUND_GOAL_TAG),
             )
         }
         Column(

@@ -62,10 +62,27 @@
     <string name="goal_menu">Optionen für dieses Ziel</string>
     <string name="goal_remove">Ziel entfernen</string>
     <string name="goal_any">Alle Fotos</string>
+    <string name="goal_two_folders">%1$s und %2$s</string>
+    <string name="goal_folders_years">%1$s %2$s</string>
+    <string name="goal_year" translatable="false">%1$d</string>
+    <string name="goal_year_run">%1$d–%2$d</string>
+    <string name="goal_years_separator">", "</string>
+    <plurals name="goal_more_folders">
+        <item quantity="one">%1$s und %2$d weiterer</item>
+        <item quantity="other">%1$s und %2$d weitere</item>
+    </plurals>
     <string name="new_goal_title">Neues Ziel</string>
     <string name="new_goal_back">Zurück zum Start</string>
     <string name="new_goal_what">Was? (Ordner auf dem Handy)</string>
     <string name="new_goal_any">Alle</string>
+    <string name="new_goal_when">Wann?</string>
+    <string name="new_goal_any_year">Egal</string>
+    <string name="new_goal_older_years">älter …</string>
+    <string name="new_goal_empty">Dazu gibt es keine Fotos, über die du noch entscheiden musst.</string>
+    <plurals name="new_goal_more_folders">
+        <item quantity="one">… %d weiterer</item>
+        <item quantity="other">… %d weitere</item>
+    </plurals>
     <plurals name="new_goal_count">
         <item quantity="one">%d Foto, über das du noch nicht entschieden hast</item>
         <item quantity="other">%d Fotos, über die du noch nicht entschieden hast</item>

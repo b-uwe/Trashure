@@ -11,10 +11,12 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION]. A goal follows as a [GOAL_ANY] line, or as a [GOAL_FOLDER] line with the
- * folder's name percent-encoded after a tab, so any name keeps its tabs and line breaks. A [ROUND] line
- * ([PAUSED] once paused) follows if a round is in progress,
- * then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on "Runde geschafft"), one
+ * Format: the first line is [VERSION]. A goal follows as a [GOAL] line: after a tab its years joined by
+ * [LIST_SEPARATOR], empty for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
+ * any name, even an empty one, keeps its tabs and line breaks. A [ROUND] line
+ * ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any, as a
+ * line of the same form, then one [PHOTO] record per photo of the round ([TAKEN_BACK] for one taken back on
+ * "Runde geschafft"), one
  * [CARRIED] record per Trash photo carried over from earlier rounds ([CARRIED_TAKEN_BACK] once taken back), one
  * [ASKED] record per photo of an open bin dialog and one [DECIDED] record per decision, each
  * "kind uri decision date size", separated by tabs; an [ASKED] record holds placeholders for decision, date and
@@ -71,9 +73,10 @@ class FileSortingStore(
 
     private companion object {
         /** A file of another version is not guessed at: it counts as nothing sorted. */
-        const val VERSION = "1"
-        const val GOAL_ANY = "goal-any"
-        const val GOAL_FOLDER = "goal-folder"
+        const val VERSION = "2"
+        const val GOAL = "goal"
+        const val LIST_SEPARATOR = ","
+        const val GOAL_MIN_FIELDS = 2
         const val ROUND = "round"
         const val PAUSED = "paused-round"
         const val PHOTO = "photo"
@@ -94,12 +97,10 @@ class FileSortingStore(
         fun format(sorting: Sorting): String =
             buildList {
                 add(VERSION)
-                sorting.goal?.let { goal ->
-                    val folder = goal.folder
-                    add(if (folder == null) GOAL_ANY else GOAL_FOLDER + SEPARATOR + Uri.encode(folder))
-                }
+                sorting.goal?.let { add(it.toLine()) }
                 sorting.round?.let { round ->
                     add(if (sorting.paused) PAUSED else ROUND)
+                    round.goal?.let { add(it.toLine()) }
                     round.carried.forEach {
                         val kind = if (it.uri in round.takenBack) CARRIED_TAKEN_BACK else CARRIED
                         add(record(kind, it, round.decisions[it.uri]))
@@ -114,6 +115,10 @@ class FileSortingStore(
                     add(record(DECIDED, Photo(uri, decided.dateModified, decided.size), decided.decision))
                 }
             }.joinToString("\n")
+
+        /** The line [toGoal] reads back as this goal. */
+        fun Goal.toLine(): String =
+            (listOf(GOAL, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode)).joinToString(SEPARATOR)
 
         fun record(
             kind: String,
@@ -133,7 +138,10 @@ class FileSortingStore(
             val body = lines.drop(if (goal == null) 1 else 2)
             val paused = body.firstOrNull() == PAUSED
             val hasRound = paused || body.firstOrNull() == ROUND
-            val records = body.drop(if (hasRound) 1 else 0).map { it.toRecord() }
+            val afterRound = body.drop(if (hasRound) 1 else 0)
+            // Only a round's goal can stand here: the goal for the next rounds came before the round.
+            val roundGoal = afterRound.firstOrNull()?.toGoal()
+            val records = afterRound.drop(if (roundGoal == null) 0 else 1).map { it.toRecord() }
             val inRound = records.filterIsInstance<Record.InRound>()
             val round =
                 Round(
@@ -145,6 +153,7 @@ class FileSortingStore(
                             }.toMap(),
                     takenBack = inRound.filter { it.takenBack }.mapTo(HashSet()) { it.photo.uri },
                     carried = inRound.filter { it.carried }.map { it.photo },
+                    goal = roundGoal,
                 )
             return Sorting(
                 round = round.takeIf { hasRound },
@@ -159,11 +168,13 @@ class FileSortingStore(
         /** The goal this line holds, or null if it holds none. */
         fun String.toGoal(): Goal? {
             val fields = split(SEPARATOR)
-            return when (fields.first()) {
-                GOAL_ANY -> Goal()
-                GOAL_FOLDER -> Goal(folder = Uri.decode(fields.last()))
-                else -> null
-            }
+            if (fields.first() != GOAL) return null
+            require(fields.size >= GOAL_MIN_FIELDS) { "Not a goal" }
+            val years = fields[1].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
+            return Goal(
+                folders = fields.drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
+                years = years.mapTo(LinkedHashSet(), String::toInt),
+            )
         }
 
         /** One record; throws [IllegalArgumentException] if it is not one this [VERSION] writes. */

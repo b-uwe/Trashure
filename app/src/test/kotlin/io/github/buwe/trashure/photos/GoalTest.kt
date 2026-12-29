@@ -15,13 +15,18 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GoalTest {
-    // Ids 0..5: Camera, Camera, WhatsApp, WhatsApp, no folder, Camera.
-    private val library = listOf(CAMERA, CAMERA, WHATSAPP, WHATSAPP, null, CAMERA).mapIndexed(::shot)
+    // Ids 0..5: Camera, Camera, WhatsApp, WhatsApp, no folder, Camera; taken 2024, 2023, 2024, 2021, 2024 and
+    // the last one in no year the phone could tell.
+    private val library =
+        listOf(CAMERA, CAMERA, WHATSAPP, WHATSAPP, null, CAMERA)
+            .zip(listOf(Y2024, Y2023, Y2024, Y2021, Y2024, null))
+            .mapIndexed { id, (folder, year) -> shot(id, folder, year) }
 
     private fun shot(
         id: Int,
         folder: String?,
-    ) = photo(id).copy(folder = folder)
+        year: Int? = null,
+    ) = photo(id).copy(folder = folder, year = year)
 
     private fun decided(vararg decisions: Pair<Int, Decision>) =
         decisions.associate { (id, decision) ->
@@ -33,8 +38,61 @@ class GoalTest {
     // Promise 2: a folder narrows to its photos, "Egal" keeps everything; a photo in no folder only fits "Egal".
     @Test
     fun aGoalTakesThePhotosOfItsFolder() {
-        assertEquals(listOf(0, 1, 5), ids(library.filter(Goal(folder = CAMERA)::matches)))
+        assertEquals(listOf(0, 1, 5), ids(library.filter(Goal(folders = setOf(CAMERA))::matches)))
         assertEquals(library, library.filter(Goal()::matches))
+    }
+
+    // PR 10, item 2: several folders together make one goal, its round takes their photos in the library's
+    // order, never a photo of a folder not chosen; no folder chosen ("Alle") keeps everything.
+    @Test
+    fun aGoalOfSeveralFoldersTakesThePhotosOfEach() {
+        val chosen = Goal(folders = setOf(WHATSAPP, CAMERA))
+
+        assertEquals(listOf(0, 1, 2, 3, 5), ids(library.filter(chosen::matches)))
+        val sorted = decided(0 to Decision.TRASH, 2 to Decision.TREASURE)
+        assertEquals(listOf(1, 3, 5), ids(nextRound(library, sorted, chosen).photos))
+        assertEquals(listOf(4), ids(library.filterNot(chosen::matches)))
+        assertEquals(library, library.filter(Goal(folders = emptySet())::matches))
+    }
+
+    // PR 10, item 2: the folder with the most photos still open comes first; a folder all decided goes last but
+    // stays to choose; a photo in no folder is no folder of its own.
+    @Test
+    fun foldersComeInTheOrderOfTheirOpenPhotos() {
+        val cameraDone = decided(0 to Decision.TRASH, 1 to Decision.TREASURE, 5 to Decision.TREASURE)
+
+        assertEquals(listOf(CAMERA, WHATSAPP), foldersByOpen(library, emptyMap()))
+        assertEquals(listOf(WHATSAPP, CAMERA), foldersByOpen(library, cameraDone))
+    }
+
+    // PR 10, item 3: years narrow the goal to photos taken in any of them, together with the folders chosen;
+    // no year chosen ("Egal") keeps every year, a photo without a year only fits "Egal".
+    @Test
+    fun aGoalOfYearsTakesThePhotosOfThoseYearsInItsFolders() {
+        assertEquals(listOf(0, 2, 3, 4), ids(library.filter(Goal(years = setOf(Y2024, Y2021))::matches)))
+        assertEquals(listOf(0), ids(library.filter(Goal(setOf(CAMERA), setOf(Y2024, Y2021))::matches)))
+        assertEquals(listOf(0, 1, 5), ids(library.filter(Goal(folders = setOf(CAMERA), years = emptySet())::matches)))
+
+        val sorted = decided(0 to Decision.TREASURE)
+        assertEquals(listOf(2, 4), ids(nextRound(library, sorted, Goal(years = setOf(Y2024))).photos))
+    }
+
+    // PR 10, item 3: only years with photos still open stand to choose, newest first, whatever folders are
+    // chosen; a year all decided is gone.
+    @Test
+    fun yearsToChooseAreTheOnesWithOpenPhotosNewestFirst() {
+        assertEquals(listOf(Y2024, Y2023, Y2021), yearsByOpen(library, emptyMap()))
+        assertEquals(listOf(Y2024, Y2021), yearsByOpen(library, decided(1 to Decision.TRASH)))
+    }
+
+    // PR 10, item 3: the years in a goal's name run upward, years without a gap as one run ("2022–2023"), a gap
+    // splits them ("2019, 2021–2023"); a year alone is a run of one.
+    @Test
+    fun yearsMakeRunsUpward() {
+        assertEquals(listOf(Y2023..Y2023), yearRuns(setOf(Y2023)))
+        assertEquals(listOf(Y2023..Y2024), yearRuns(setOf(Y2024, Y2023)))
+        assertEquals(listOf(Y2021..Y2021, Y2023..Y2023), yearRuns(setOf(Y2023, Y2021)))
+        assertEquals(listOf(2019..2019, Y2021..Y2024), yearRuns(setOf(Y2024, 2019, Y2021, Y2023, 2022)))
     }
 
     // Promises 2 and 3: only photos still to decide count; Später is still to decide, an edited Trash photo too.
@@ -43,7 +101,7 @@ class GoalTest {
         val edited = library.map { if (it == library[5]) it.copy(size = it.size + 1) else it }
         val sorted = decided(0 to Decision.TRASH, 1 to Decision.LATER, 5 to Decision.TREASURE)
 
-        assertEquals(listOf(edited[1], edited[5]), Goal(folder = CAMERA).open(edited, sorted))
+        assertEquals(listOf(edited[1], edited[5]), Goal(folders = setOf(CAMERA)).open(edited, sorted))
     }
 
     // Promise 3, with many data: the round takes the whole goal, not ten, in the library's order, and
@@ -53,7 +111,7 @@ class GoalTest {
         val many = List(MANY) { shot(it, if (it % 2 == 0) CAMERA else WHATSAPP) }
         val trash = mapOf(many[0].uri to Decided(Decision.TRASH, many[0].dateModified, many[0].size))
 
-        val round = nextRound(many, trash, Goal(folder = CAMERA))
+        val round = nextRound(many, trash, Goal(folders = setOf(CAMERA)))
 
         assertEquals(many.filterIndexed { i, _ -> i % 2 == 0 }.drop(1), round.photos)
         assertEquals(listOf(many[0]), round.carried)
@@ -65,8 +123,8 @@ class GoalTest {
         val many = List(MANY) { shot(it, if (it < 2) CAMERA else WHATSAPP) }
         val done = many.take(2).associate { it.uri to Decided(Decision.TREASURE, it.dateModified, it.size) }
 
-        assertEquals(nextRound(many, done), nextRound(many, done, Goal(folder = CAMERA)))
-        assertEquals(many.drop(2).take(TEN), nextRound(many, done, Goal(folder = CAMERA)).photos)
+        assertEquals(nextRound(many, done), nextRound(many, done, Goal(folders = setOf(CAMERA))))
+        assertEquals(many.drop(2).take(TEN), nextRound(many, done, Goal(folders = setOf(CAMERA))).photos)
     }
 
     private companion object {
@@ -74,5 +132,8 @@ class GoalTest {
         const val WHATSAPP = "WhatsApp Images"
         const val MANY = 1000
         const val TEN = 10
+        const val Y2021 = 2021
+        const val Y2023 = 2023
+        const val Y2024 = 2024
     }
 }
