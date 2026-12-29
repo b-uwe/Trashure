@@ -15,7 +15,8 @@ class GoalSteps internal constructor(
 
     /**
      * "Ziel speichern": [goal] joins "Meine Ziele" at the bottom, counted from "0 von …" on. A goal saved before
-     * gets no second row; while it holds photos still open it is chosen instead, as if tapped.
+     * gets no second row; while it holds photos still open it is chosen instead, but unlike a tap ([choose]) a
+     * paused round stays paused.
      */
     fun save(goal: Goal): Job {
         val photos = photos()
