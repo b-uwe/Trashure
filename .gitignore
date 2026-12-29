@@ -24,3 +24,6 @@ CLAUDE.md
 
 # macOS
 .DS_Store
+
+# Place dumps for the generator, downloaded by hand
+places-src/

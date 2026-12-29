@@ -139,3 +139,9 @@ kover {
 tasks.named("koverVerify") {
     dependsOn("koverVerifyDebug")
 }
+
+// Run by hand only, never part of a build: see app/src/main/assets/places/README.md.
+tasks.register<GeneratePlaceAssets>("generatePlaceAssets") {
+    sources.set(rootProject.layout.projectDirectory.dir("places-src"))
+    assets.set(layout.projectDirectory.dir("src/main/assets/places"))
+}
