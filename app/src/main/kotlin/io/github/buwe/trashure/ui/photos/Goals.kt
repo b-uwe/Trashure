@@ -2,9 +2,7 @@ package io.github.buwe.trashure.ui.photos
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -16,18 +14,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SuggestionChip
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -78,6 +71,21 @@ const val OLDER_YEARS_TAG = "older_years"
 /** Test tag of the sentence that stands in for the number when the choice holds no photos still to decide. */
 const val GOAL_EMPTY_TAG = "goal_empty"
 
+/** Test tag of "x von y" in the goal's row. */
+const val GOAL_PROGRESS_TAG = "goal_progress"
+
+/** Test tag of the tick of a goal through. */
+const val GOAL_DONE_TAG = "goal_done"
+
+/** Test tag of a goal's row on "Meine Ziele": a tap chooses it. */
+const val GOAL_ROW_TAG = "goal_row"
+
+/** Test tag of "Weiter mit <Name>: N Fotos." below "Ziel geschafft!". */
+const val GOAL_NEXT_TAG = "goal_next"
+
+/** Test tag of the cheer card's line naming the goal through ("<Name> ist erledigt.") on the start screen. */
+const val GOAL_FINISHED_TAG = "goal_finished"
+
 /** How many folders Was offers before "… N weitere": the ones with the most photos still to decide. */
 private const val FIRST_FOLDERS = 5
 
@@ -125,76 +133,6 @@ internal fun yearsName(years: Set<Int>): String {
             }
         }
     return runs.joinToString(separator)
-}
-
-/** "Meine Ziele" on the start screen: the saved goal with its menu, or the offer to make one. */
-@Composable
-internal fun MyGoals(
-    goal: Goal?,
-    onNew: () -> Unit,
-    onRemove: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
-        Text(
-            text = stringResource(R.string.goals_title),
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.semantics { heading() },
-        )
-        if (goal == null) {
-            Text(text = stringResource(R.string.goals_none), style = MaterialTheme.typography.bodyMedium)
-            OutlinedButton(
-                onClick = onNew,
-                modifier =
-                    Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = dimensionResource(R.dimen.min_touch_target))
-                        .testTag(NEW_GOAL_TAG),
-            ) {
-                Text(stringResource(R.string.goals_new))
-            }
-        } else {
-            GoalRow(goal, onRemove)
-        }
-    }
-}
-
-@Composable
-private fun GoalRow(
-    goal: Goal,
-    onRemove: () -> Unit,
-) {
-    var menuOpen by remember { mutableStateOf(false) }
-    Surface(
-        shape = RoundedCornerShape(dimensionResource(R.dimen.goal_row_corner_radius)),
-        border = BorderStroke(dimensionResource(R.dimen.goal_row_border), MaterialTheme.colorScheme.primary),
-        modifier = Modifier.fillMaxWidth(),
-    ) {
-        Row(
-            modifier = Modifier.padding(start = dimensionResource(R.dimen.goal_row_padding_start)),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(text = goalName(goal), style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
-            Box {
-                IconButton(onClick = { menuOpen = true }, modifier = Modifier.testTag(GOAL_MENU_TAG)) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.goal_menu),
-                    )
-                }
-                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.goal_remove)) },
-                        onClick = {
-                            menuOpen = false
-                            onRemove()
-                        },
-                        modifier = Modifier.testTag(REMOVE_GOAL_TAG),
-                    )
-                }
-            }
-        }
-    }
 }
 
 /**

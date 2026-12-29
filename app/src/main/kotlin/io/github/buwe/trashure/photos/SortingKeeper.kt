@@ -38,10 +38,20 @@ internal class SortingKeeper(
     /** Every decision as last saved, empty until the store is read: what the next round leaves out. */
     val decided: StateFlow<Map<Uri, Decided>> = mutableDecided.asStateFlow()
 
-    private val mutableGoal = MutableStateFlow<Goal?>(null)
+    private val mutableSavedGoals = MutableStateFlow<List<SavedGoal>>(emptyList())
 
-    /** The goal as last saved, or null while there is none. */
-    val goal: StateFlow<Goal?> = mutableGoal.asStateFlow()
+    /** "Meine Ziele" as last saved, in their order, each with its count, as [Sorting.goals]. */
+    val savedGoals: StateFlow<List<SavedGoal>> = mutableSavedGoals.asStateFlow()
+
+    private val mutableChosen = MutableStateFlow(0)
+
+    /** The index of the goal tapped last, as [Sorting.chosen]. */
+    val chosen: StateFlow<Int> = mutableChosen.asStateFlow()
+
+    private val mutableRoundGoal = MutableStateFlow<Goal?>(null)
+
+    /** The goal of the round started or continued last, as [Sorting.roundGoal]: the one that may be cheered. */
+    val roundGoal: StateFlow<Goal?> = mutableRoundGoal.asStateFlow()
 
     private val mutableStorageFull = MutableStateFlow(false)
 
@@ -76,7 +86,7 @@ internal class SortingKeeper(
     suspend fun settledRound(): Round? = lock.withLock { mutableRound.value.takeUnless { mutableStorageFull.value } }
 
     /** Back to the start screen; every decision of the round stays. */
-    fun endRound(): Job = change { it.copy(round = null) }
+    fun endRound(): Job = change { it.ended() }
 
     /**
      * Keeps the photos of Android's bin dialog before it opens, so its answer finds them after any process death.
@@ -95,7 +105,7 @@ internal class SortingKeeper(
         var asked = emptyList<Uri>()
         change { sorting ->
             asked = sorting.asked
-            sorting.copy(round = sorting.round.takeUnless { allowed }, asked = emptyList())
+            (if (allowed) sorting.ended() else sorting).copy(asked = emptyList())
         }.join()
         return asked
     }
@@ -125,6 +135,8 @@ internal class SortingKeeper(
             mutableRound.value = after.shown
             mutablePaused.value = after.round.takeIf { after.paused }
             mutableDecided.value = after.decided
-            mutableGoal.value = after.goal
+            mutableSavedGoals.value = after.goals
+            mutableChosen.value = after.chosen
+            mutableRoundGoal.value = after.roundGoal
         }
 }

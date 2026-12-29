@@ -1,8 +1,10 @@
 package io.github.buwe.trashure.ui.photos
 
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -10,15 +12,18 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
@@ -29,10 +34,13 @@ import io.github.buwe.trashure.photos.NeverAskedStore
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
+import io.github.buwe.trashure.photos.SavedGoal
 import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.photo
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -151,7 +159,7 @@ class GoalsScreenTest {
         assertEquals(library.take(TEN), viewModel.round.value?.photos)
     }
 
-    // PR 10, item 1: a pause with a goal shows it with ⋮ and no second goal; "Ziel entfernen" ends the round on
+    // PR 10, item 1: a pause with a goal shows it with ⋮; "Ziel entfernen" ends the round on
     // "Runde geschafft" with its Trash and the bin button, as at any round's end.
     @Test
     fun removingTheGoalInAPauseShowsTheRoundDone() {
@@ -164,7 +172,8 @@ class GoalsScreenTest {
         rule.onNodeWithText(text(R.string.round_trash)).performClick()
         rule.waitForIdle()
         pauseRound()
-        rule.onAllNodesWithTag(NEW_GOAL_TAG).assertCountEquals(0)
+        // PR 11, item 2a (UX FINAL, page rev 8): "+ Neues Ziel" stays in the pause too, goals have no limit.
+        rule.onAllNodesWithTag(NEW_GOAL_TAG).assertCountEquals(1)
 
         tapTag(GOAL_MENU_TAG)
         tapTag(REMOVE_GOAL_TAG)
@@ -277,7 +286,7 @@ class GoalsScreenTest {
         rule.onNodeWithTag(folderOptionTag(folderName(6))).assertIsNotSelected()
         countShows(byFolder.size)
         saveGoal()
-        assertEquals(Goal(), viewModel.goal.value)
+        assertEquals(listOf(Goal()), viewModel.savedGoals.value.map { it.goal })
     }
 
     // Ids 0..11: two photos in each year from 2019 to 2024, Camera first, then Screenshots.
@@ -387,6 +396,220 @@ class GoalsScreenTest {
         rule.onNodeWithTag(SAVE_GOAL_TAG).assertIsEnabled()
     }
 
+    private fun goalProgress(
+        done: Int,
+        total: Int,
+    ) = rule.activity.resources.getQuantityString(R.plurals.goal_progress, total, done, total)
+
+    private fun tapText(id: Int) {
+        rule.onNodeWithText(text(id)).performClick()
+        rule.waitForIdle()
+    }
+
+    // PR 11, item 1 (page rev 6): "Meine Ziele" shows "x von y" from "0 von 2" on; once through, the goal keeps
+    // its tick and the start says "Ziel geschafft!" until the next round of ten begins.
+    @Test
+    fun aGoalShowsItsProgressAndIsCheeredOnceThrough() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(SCREENSHOTS_FOLDER))
+        saveGoal()
+        rule.onNodeWithTag(GOAL_PROGRESS_TAG, useUnmergedTree = true).assert(hasText(goalProgress(0, SCREENSHOTS)))
+        rule.onAllNodesWithTag(GOAL_DONE_TAG, useUnmergedTree = true).assertCountEquals(0)
+
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onNodeWithTag(GOAL_FINISHED_TAG).assertExists()
+        rule
+            .onNodeWithTag(GOAL_PROGRESS_TAG, useUnmergedTree = true)
+            .assert(hasText(goalProgress(SCREENSHOTS, SCREENSHOTS)))
+        rule.onNodeWithTag(GOAL_DONE_TAG, useUnmergedTree = true).assertExists()
+
+        rule.onNodeWithText(startButton(TEN)).performScrollTo().performClick()
+        rule.waitForIdle()
+        pauseRound()
+
+        rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(0)
+        rule.onNodeWithTag(GOAL_DONE_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    // PR 11, item 1 (page rev 5, "Name über volle Breite"): in the round's head the goal's name takes the whole
+    // row between ✕ and the count, the bar sits in its own row below; a name that fits there is never cut, and
+    // the count is never cut either.
+    @Test
+    fun theGoalsNameTakesTheWholeRowAboveTheBar() {
+        show(library.map { if (it.folder == SCREENSHOTS_FOLDER) it.copy(folder = LONG_FOLDER) else it })
+        tapTag(NEW_GOAL_TAG)
+        tapTag(folderOptionTag(LONG_FOLDER))
+        saveGoal()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        val name = rule.onNodeWithTag(ROUND_GOAL_TAG)
+        name.assert(hasText(LONG_FOLDER))
+        assertFalse(name.cut())
+        val count = rule.onNodeWithText(roundProgress(1, SCREENSHOTS))
+        assertFalse(count.cut())
+        val bar = rule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        assertTrue(bar.boundsInRoot().top >= name.boundsInRoot().bottom)
+    }
+
+    private fun roundProgress(
+        position: Int,
+        total: Int,
+    ) = rule.activity.resources.getQuantityString(R.plurals.round_progress, total, position, total)
+
+    /** True if the text ends in "…": its line was cut to fit. */
+    private fun SemanticsNodeInteraction.cut(): Boolean {
+        val layouts = mutableListOf<TextLayoutResult>()
+        val laidOut = fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        check(laidOut == true)
+        return layouts.single().isLineEllipsized(0)
+    }
+
+    private fun SemanticsNodeInteraction.boundsInRoot() = fetchSemanticsNode().boundsInRoot
+
+    private fun goalRow(index: Int) = rule.onAllNodesWithTag(GOAL_ROW_TAG)[index]
+
+    private fun goalNext(
+        name: String,
+        count: Int,
+    ) = rule.activity.resources.getQuantityString(R.plurals.goal_next_text, count, name, count)
+
+    private fun goals(vararg goals: Goal) {
+        sortingStore.sorting = Sorting.EMPTY.copy(goals = goals.map { SavedGoal(it) })
+    }
+
+    // PR 11, item 2a with many data: goals line up without limit, the newest at the bottom; "+ Neues Ziel" stays
+    // reachable below a list longer than the screen.
+    @Test
+    @Config(qualifiers = "w320dp-h470dp")
+    fun aNewGoalStaysReachableBelowManyGoals() {
+        val photos = List(MANY_GOALS) { photo(it).copy(year = FIRST_YEAR + it) }
+        goals(*Array(MANY_GOALS) { Goal(years = setOf(FIRST_YEAR + it)) })
+        show(photos)
+
+        rule.onAllNodesWithTag(GOAL_ROW_TAG).assertCountEquals(MANY_GOALS)
+        tapTag(NEW_GOAL_TAG)
+
+        val title = text(R.string.new_goal_title)
+        rule.onNode(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, title)).assertExists()
+    }
+
+    // PR 11, item 2a (Uwe: „Ich tippe das Ziel an“): the goal tapped is the active one, TalkBack hears it as
+    // chosen, the others not; the start offers its round.
+    @Test
+    fun theGoalTappedIsChosenAndGivesTheRound() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(CAMERA)))
+        show()
+        goalRow(0).assertIsSelected()
+
+        goalRow(1).performScrollTo().performClick()
+        rule.waitForIdle()
+
+        goalRow(0).assertIsNotSelected()
+        goalRow(1).assertIsSelected()
+        rule.onNodeWithText(startButton(CAMERA_PHOTOS)).assertExists()
+    }
+
+    // PR 11, item 2a (UX FINAL, page rev 8): once its round is through, the card names the goal of that round,
+    // below it "Weiter mit <Name>: N Fotos." of the goal now on top.
+    @Test
+    fun theCardNamesTheRoundsGoalAndWhatComesNext() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(CAMERA)))
+        show()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onNode(hasTestTag(GOAL_FINISHED_TAG) and hasText(SCREENSHOTS_FOLDER, substring = true)).assertExists()
+        rule.onNodeWithTag(GOAL_NEXT_TAG).assert(hasText(goalNext(CAMERA, CAMERA_PHOTOS)))
+    }
+
+    // PR 11, device test (page rev 10, Uwe: „A endet mit Papierkorb-Dialog“): another goal tapped in a pause ends
+    // the paused round on "Runde geschafft"; back at the start the goal tapped is ready, nothing to continue.
+    @Test
+    fun aGoalTappedInAPauseEndsThePausedRoundAndIsReadyNext() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(CAMERA)))
+        show()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.waitForIdle()
+        pauseRound()
+
+        goalRow(1).performScrollTo().performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onAllNodesWithText(text(R.string.paused_resume)).assertCountEquals(0)
+        rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(0)
+        rule.onNodeWithText(startButton(CAMERA_PHOTOS)).assertExists()
+    }
+
+    // PR 11, item 2a (UX FINAL, page rev 8): a round that leaves two goals through cheers once, for its own goal;
+    // the other gets its tick without a second card.
+    @Test
+    fun twoGoalsThroughAtOnceAreCheeredOnce() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)), Goal(setOf(SCREENSHOTS_FOLDER, EMPTY_FOLDER)))
+        show()
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        rule.onAllNodesWithTag(GOAL_FINISHED_TAG).assertCountEquals(1)
+        rule.onAllNodesWithTag(GOAL_DONE_TAG, useUnmergedTree = true).assertCountEquals(2)
+        rule.onAllNodesWithTag(GOAL_NEXT_TAG).assertCountEquals(0)
+    }
+
+    // PR 11, fix (page rev 9, Uwe: „Beides in einer Karte“): a goal's round that decides the last open photos of
+    // all shows "Ziel geschafft!", below it what "Alles sortiert" says and its bin button, no start; "Meine Ziele"
+    // stays with its list and "+ Neues Ziel".
+    @Test
+    fun aGoalThatSortsTheLastPhotosIsCheeredAboveAllSorted() {
+        val screenshots = library.filter { it.folder == SCREENSHOTS_FOLDER }
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)))
+        show(screenshots)
+        rule.onNodeWithText(startButton(SCREENSHOTS)).performScrollTo().performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(R.string.round_trash)).performClick()
+        rule.onNodeWithText(text(R.string.round_treasure)).performClick()
+        rule.waitForIdle()
+        tapText(R.string.round_done_button)
+
+        val card = rule.onNodeWithTag(GOAL_FINISHED_TAG)
+        rule.onNodeWithText(text(R.string.all_sorted_text)).assertExists()
+        val bin = rule.activity.resources.getQuantityString(R.plurals.all_sorted_trash_button, 1, 1)
+        assertTrue(rule.onNodeWithText(bin).boundsInRoot().top >= card.boundsInRoot().bottom)
+        rule.onAllNodesWithText(startButton(TEN)).assertCountEquals(0)
+        rule.onAllNodesWithTag(GOAL_ROW_TAG).assertCountEquals(1)
+        rule.onNodeWithTag(NEW_GOAL_TAG).assertExists()
+    }
+
+    // PR 11, slice C (UX FINAL): TalkBack reads a goal row as its name and "x von y", the bar beside it adds no
+    // second, percent reading of the same.
+    @Test
+    fun aGoalsBarIsNotReadOutBesideItsCount() {
+        goals(Goal(setOf(SCREENSHOTS_FOLDER)))
+        show()
+
+        // The merged row is what TalkBack reads: it must not take on the bar's range.
+        val noRange = SemanticsMatcher.keyNotDefined(SemanticsProperties.ProgressBarRangeInfo)
+        rule.onNodeWithTag(GOAL_ROW_TAG).assert(noRange)
+        rule.onNodeWithTag(GOAL_PROGRESS_TAG, useUnmergedTree = true).assert(hasText(goalProgress(0, SCREENSHOTS)))
+    }
+
     // PR 10, item 1: TalkBack announces the change to "Neues Ziel".
     @Test
     fun theNewGoalScreenIsAnnounced() {
@@ -408,5 +631,12 @@ class GoalsScreenTest {
         const val FIRST_YEAR = 1980
         const val FIRST_SHOWN = 2019
         const val YEARS = 6
+        const val MANY_GOALS = 20
+
+        // A folder of the goal that holds no photo: its goal has only the photos of the other folder.
+        const val EMPTY_FOLDER = "Leer"
+
+        // Fits the whole row of a common phone beside ✕ and "1 von 2", not half of it.
+        const val LONG_FOLDER = "Urlaub in der Toskana 2019"
     }
 }

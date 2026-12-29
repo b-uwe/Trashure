@@ -40,8 +40,14 @@ class PhotoAccessViewModel(
     /** Every decision so far: the start screen counts the photos still open from it. */
     val decided: StateFlow<Map<Uri, Decided>> = keeper.decided
 
-    /** The goal the next round follows, or null: then the round takes the next photos in order. */
-    val goal: StateFlow<Goal?> = keeper.goal
+    /** "Meine Ziele" in their order, each with the photos counted for it. */
+    val savedGoals: StateFlow<List<SavedGoal>> = keeper.savedGoals
+
+    /** The index of the goal tapped last: the next round follows it while it holds photos still open. */
+    val chosen: StateFlow<Int> = keeper.chosen
+
+    /** The goal of the round started or continued last, or null: only it may be cheered with "Ziel geschafft!". */
+    val roundGoal: StateFlow<Goal?> = keeper.roundGoal
 
     /** True while the last step could not be saved: it does not count until [retrySave] saves it. */
     val storageFull: StateFlow<Boolean> = keeper.storageFull
@@ -52,7 +58,7 @@ class PhotoAccessViewModel(
     /** The steps inside a round; a new round starts from the photos shown right now. */
     val steps = RoundSteps(keeper, ::shownPhotos)
 
-    /** Making and removing the goal; it counts from the photos shown right now. */
+    /** Making, choosing and removing goals; they count from the photos shown right now. */
     val goals = GoalSteps(keeper, ::shownPhotos)
 
     private var loadJob: Job? = null
@@ -100,7 +106,7 @@ class PhotoAccessViewModel(
                     try {
                         val photos = withContext(ioDispatcher) { photoLibrary.photos() }
                         // Before the list shows: a photo deleted or deselected meanwhile leaves the round.
-                        keeper.change { it.copy(round = it.round?.continuedWith(photos)) }.join()
+                        keeper.change { it.continuedWith(photos) }.join()
                         PhotoAccessState.Granted(photos)
                     } catch (_: SecurityException) {
                         // Revoked while loading: show the "no access" screen; the next refresh corrects it.

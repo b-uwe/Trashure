@@ -104,7 +104,8 @@ class FileSortingStoreTest {
             val saved =
                 sorting.copy(
                     round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
-                    goal = goal,
+                    goals = listOf(SavedGoal(goal)),
+                    roundGoal = goal,
                     paused = true,
                 )
             store().save(saved)
@@ -127,7 +128,8 @@ class FileSortingStoreTest {
         val saved =
             sorting.copy(
                 round = Round(photos = whole, decisions = mapOf(whole[0].uri to Decision.TRASH), goal = goal),
-                goal = goal,
+                goals = listOf(SavedGoal(goal)),
+                roundGoal = goal,
                 paused = true,
             )
         store().save(saved)
@@ -138,7 +140,7 @@ class FileSortingStoreTest {
     // D before anything was sorted: a goal saved and removed again stays removed after a restart.
     @Test
     fun aGoalRemovedBeforeAnySortingStaysRemovedAfterARestart() {
-        store().save(Sorting.EMPTY.copy(goal = Goal(folders = setOf(ODD_FOLDER))))
+        store().save(Sorting.EMPTY.copy(goals = listOf(SavedGoal(Goal(folders = setOf(ODD_FOLDER))))))
         store().save(Sorting.EMPTY)
 
         assertEquals(Sorting.EMPTY, store().load())
@@ -215,7 +217,7 @@ class FileSortingStoreTest {
 
     @Test
     fun anUnreadableFileMeansNothingSortedNeverACrash() {
-        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002")) {
+        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002", "4")) {
             file.writeText(content)
 
             assertEquals(content, Sorting.EMPTY, store().load())
@@ -244,6 +246,9 @@ class FileSortingStoreTest {
                 "decided\t$uri\tMAYBE\t1\t2",
                 "decided\t$uri\tTRASH\tsoon\t2",
                 "kept\t$uri\tTRASH\t1\t2",
+                "goal-done\t$uri",
+                "photo\t$uri\t-\t1\t2\t20x3\tCamera",
+                "photo\t$uri\t-\t1\t2\t2023\tCamera\tmore",
             )
         for (line in damaged) {
             file.writeText((valid + line).joinToString("\n"))
@@ -255,7 +260,7 @@ class FileSortingStoreTest {
     // PR 10, item 3: a damaged goal line is not half trusted either: a lost year must never widen the goal.
     @Test
     fun aDamagedGoalMeansNothingSorted() {
-        store().save(sorting.copy(goal = Goal(setOf(ODD_FOLDER), YEARS)))
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER), YEARS)))))
         val valid = file.readLines()
         val goalLine = valid.indexOfFirst { it.startsWith("goal\t") }
         // No field for the years at all, a year that is none, a year list with a gap: each is damage, not "Egal".
@@ -263,6 +268,89 @@ class FileSortingStoreTest {
             file.writeText(valid.toMutableList().apply { set(goalLine, line) }.joinToString("\n"))
 
             assertEquals(line, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // PR 11, item 2a: a damaged count of a goal is not half trusted either: it is no "0 von …".
+    @Test
+    fun aDamagedGoalCountMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER)), setOf(photo(0).uri)))))
+        val valid = file.readLines()
+        val doneLine = valid.indexOfFirst { it.startsWith("goal-done\t") }
+        file.writeText(valid.toMutableList().apply { set(doneLine, valid[doneLine] + "\tx") }.joinToString("\n"))
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    // PR 11, item 2a: a damaged goal tapped in the head is not trusted: none at -1 or beyond the one goal there is
+    // (only without any goal 0 is the start), no crash at the start.
+    @Test
+    fun aDamagedChosenGoalMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
+        val body = file.readLines().drop(1)
+        for (head in listOf("4\t-1", "4\tx", "4\t1")) {
+            file.writeText((listOf(head) + body).joinToString("\n"))
+
+            assertEquals(head, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // PR 11, slice D: a counted photo without a decision of its own can only come from a damaged file: it is not
+    // trusted, nothing sorted instead of a crash wherever the goal shows its progress.
+    @Test
+    fun aCountedPhotoWithoutADecisionMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER)), done = setOf(photo(9).uri)))))
+
+        assertEquals(Sorting.EMPTY, store().load())
+    }
+
+    // PR 11, items 1 and 2a after a process death: every goal comes back in its place with its own count, the
+    // goal tapped and the goal of the last round too (it decides whether "Ziel geschafft!" shows); a counted
+    // photo the bin already took (no longer in the round, no longer listed) stays counted.
+    @Test
+    fun theGoalsAndTheirProgressComeBackAfterARestart() {
+        val counted = setOf(photo(0).uri, photo(BINNED).uri)
+        val odd = Goal(setOf(ODD_FOLDER), YEARS)
+        val tab = Goal(setOf(TAB_FOLDER, UNNAMED_FOLDER))
+        val goals =
+            listOf(SavedGoal(odd, counted), SavedGoal(Goal()), SavedGoal(tab, setOf(photo(1).uri)))
+        val binned = sorting.decided + (photo(BINNED).uri to decided(BINNED, Decision.TRASH))
+        for (chosen in goals.indices) {
+            val saved = sorting.copy(decided = binned, goals = goals, chosen = chosen, roundGoal = goals[chosen].goal)
+            store().save(saved)
+
+            assertEquals(saved, store().load())
+        }
+        val all = photos(MANY_CARRIED).associate { it.uri to Decided(Decision.TREASURE, it.dateModified, it.size) }
+        val many = sorting.copy(decided = all, goals = listOf(SavedGoal(Goal(), all.keys)))
+        store().save(many)
+        assertEquals(many, store().load())
+    }
+
+    // PR 11, item 1: a round's photos come back with their folder and year, so a decision after a restart still
+    // counts for the goal; no folder, an unnamed one, any odd name and no year each stay what they were.
+    @Test
+    fun aRoundsPhotosComeBackWithTheirFolderAndYear() {
+        val folders = listOf(null, UNNAMED_FOLDER, TAB_FOLDER, ODD_FOLDER)
+        val shown = folders.mapIndexed { i, folder -> photo(i).copy(folder = folder, year = YEARS.first()) }
+        val round = Round(shown + photo(folders.size), mapOf(photo(0).uri to Decision.TRASH))
+        val saved = sorting.copy(round = round)
+        store().save(saved)
+
+        assertEquals(saved, store().load())
+    }
+
+    // PR 11: a file of PR 10 knows no count, one of item 1 only one goal; neither is guessed at, each counts as
+    // nothing sorted, as any file of another version (data may break before 1.0.0).
+    @Test
+    fun aFileOfAnEarlierVersionMeansNothingSorted() {
+        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
+        val lines = file.readLines()
+        // 2: PR 10, no count; 3: PR 11 item 1, a single goal.
+        for (version in listOf("2", "3")) {
+            file.writeText((listOf(version) + lines.drop(1)).joinToString("\n"))
+
+            assertEquals(version, Sorting.EMPTY, store().load())
         }
     }
 
@@ -292,6 +380,7 @@ class FileSortingStoreTest {
         const val MANY_FOLDERS = 40
         const val FIRST_YEAR = 1975
         const val LAST_YEAR = 2026
+        const val BINNED = 99
         val YEARS = setOf(2023, 2019)
     }
 

@@ -53,10 +53,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.GoalProgress
 import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.RoundSteps
+import io.github.buwe.trashure.photos.SavedGoal
+import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.nextRound
 
@@ -79,11 +82,43 @@ class RoundActions(
     val goals: GoalSteps,
 )
 
-/** What the start screen counts from: every decision so far, and the goal the next round follows, if any. */
-class Progress(
+/**
+ * What the start screen counts from: every decision so far, "Meine Ziele" with the photos counted for each, the
+ * index of the goal tapped last and the goal of the last round, the only one "Ziel geschafft!" may cheer.
+ */
+data class Progress(
     val decided: Map<Uri, Decided>,
-    val goal: Goal?,
+    val goals: List<SavedGoal>,
+    val chosen: Int,
+    val roundGoal: Goal?,
+) {
+    /** "Meine Ziele" among [photos]: each goal with its "x von y", the one active and the one to cheer. */
+    fun shownGoals(photos: List<Photo>): ShownGoals {
+        val sorting = Sorting(round = null, decided = decided, goals = goals, chosen = chosen, roundGoal = roundGoal)
+        val shown = goals.zip(sorting.goalProgress(photos)) { saved, progress -> ShownGoal(saved.goal, progress) }
+        return ShownGoals(shown, sorting.activeGoal(photos), sorting.cheer(photos)?.let { shown[it].goal })
+    }
+}
+
+/** A goal as "Meine Ziele" shows it: with its [progress]. */
+class ShownGoal(
+    val goal: Goal,
+    val progress: GoalProgress,
 )
+
+/**
+ * "Meine Ziele" as shown: the [goals] in their order, the index of the [active] one, which the next round follows,
+ * if any, and the goal to [cheer], if any.
+ */
+class ShownGoals(
+    val goals: List<ShownGoal>,
+    val active: Int?,
+    val cheer: Goal?,
+) {
+    /** The goal the next round follows, or null: then the next photos come in order. */
+    val activeGoal: Goal?
+        get() = active?.let { goals[it].goal }
+}
 
 /** The round on screen, if any, and the round paused with ✕, if any; never both at once. */
 class Rounds(
@@ -118,7 +153,7 @@ fun FirstRound(
         }
 
         round == null && paused != null -> {
-            PausedScreen(paused, progress.goal, actions, onNewGoal)
+            PausedScreen(paused, progress.shownGoals(photos), actions, onNewGoal)
         }
 
         round == null -> {
@@ -147,62 +182,68 @@ private fun StartScreen(
     onNewGoal: () -> Unit,
 ) {
     val decided = progress.decided
-    val goal = progress.goal
+    val shown = remember(photos, progress) { progress.shownGoals(photos) }
+    // The active goal holds photos still open and gives the round; without one they come in order (B, in 1b).
+    val goal = shown.activeGoal
     val onStart = actions.steps::startRound
     val next = remember(photos, decided, goal) { nextRound(photos, decided, goal) }
     val roundSize = next.photos.size
     val first = decided.isEmpty()
-    // A goal with photos left gives the round; done or empty, the next photos come in order (B, in 1b).
-    val goalOpen = remember(photos, decided, goal) { goal?.open(photos, decided).orEmpty() }
-    val ofGoal = goal.takeIf { goalOpen.isNotEmpty() }
-    if (roundSize == 0 && !first) {
-        AllSortedScreen(trash = next.carried.size, onShowTrash = onStart)
+    // "Ziel geschafft!" stands in for the goal's card until the next round starts, and wins over "Alles sortiert".
+    val cheer = shown.cheer
+    val trash = next.carried.size
+    if (roundSize == 0 && !first && cheer == null) {
+        AllSortedScreen(trash = trash, onShowTrash = onStart)
         return
     }
-    val title =
-        when {
-            ofGoal != null -> goalName(ofGoal)
-            first -> stringResource(R.string.first_start_title)
-            else -> stringResource(R.string.next_start_title)
-        }
     val text =
         when {
+            cheer != null -> stringResource(R.string.goal_finished_text, goalName(cheer))
+
             // Nothing to sort: a button would only lead into an empty round.
             roundSize == 0 -> stringResource(R.string.first_start_no_photos)
 
-            ofGoal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
+            goal != null -> pluralStringResource(R.plurals.goal_start_text, roundSize, roundSize)
 
             first -> pluralStringResource(R.plurals.first_start_text, roundSize, roundSize)
 
             else -> pluralStringResource(R.plurals.next_start_text, roundSize, roundSize)
         }
-    val button =
-        MessageButton(pluralStringResource(R.plurals.first_start_button, roundSize, roundSize), onStart)
     MessageFrame(
         paneTitle = null,
         // Without photos a goal could hold none: no way into a goal either.
         above = {
-            if (roundSize > 0) MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() })
+            if (roundSize > 0 || cheer != null) {
+                MyGoals(shown, onNew = onNewGoal, onChoose = actions.goals::choose, onRemove = actions.goals::remove)
+            }
         },
     ) {
-        MessageCard(title = title, text = text, hint = null, button = button.takeIf { roundSize > 0 })
+        MessageCard(
+            title = startTitle(cheer, goal, first),
+            text = text,
+            hint = cheer?.let { cheerHint(goal, roundSize) },
+            button = startButton(roundSize, trash, onStart),
+            textTag = GOAL_FINISHED_TAG.takeIf { cheer != null },
+        )
     }
 }
 
 /**
  * Start screen while a round is paused with ✕: where it stopped, and going on right there. "Meine Ziele" stays:
- * a new goal waits behind the round, removing the goal ends the round.
+ * a goal saved or tapped waits behind the round, removing the round's goal ends the round.
  */
 @Composable
 private fun PausedScreen(
     paused: Round,
-    goal: Goal?,
+    goals: ShownGoals,
     actions: RoundActions,
     onNewGoal: () -> Unit,
 ) {
     MessageFrame(
         paneTitle = null,
-        above = { MyGoals(goal, onNew = onNewGoal, onRemove = { actions.goals.remove() }) },
+        above = {
+            MyGoals(goals, onNew = onNewGoal, onChoose = actions.goals::choose, onRemove = actions.goals::remove)
+        },
     ) {
         MessageCard(
             title = stringResource(R.string.paused_title),
@@ -258,6 +299,10 @@ private fun RoundScreen(
     }
 }
 
+/**
+ * ✕, the goal's name across the whole row and "x von y" at its end; the bar in a row of its own below, so the
+ * name never shares its row with it.
+ */
 @Composable
 private fun RoundHeader(
     position: Int,
@@ -265,46 +310,45 @@ private fun RoundHeader(
     goal: Goal?,
     onClose: () -> Unit,
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_header_spacing)),
-    ) {
-        IconButton(onClick = onClose) {
-            Icon(
-                painter = painterResource(R.drawable.ic_close),
-                contentDescription = stringResource(R.string.round_close),
-            )
-        }
-        // The goal's name gives way with "…", never the count beside it.
-        if (goal != null) {
-            Text(
-                text = goalName(goal),
-                style = MaterialTheme.typography.bodyMedium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).testTag(ROUND_GOAL_TAG),
-            )
-        }
-        Column(
-            modifier = Modifier.weight(1f),
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_progress_spacing)),
+    Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_progress_spacing))) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.round_header_spacing)),
         ) {
+            IconButton(onClick = onClose) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_close),
+                    contentDescription = stringResource(R.string.round_close),
+                )
+            }
+            // The goal's name gives way with "…", never the count beside it.
+            Box(modifier = Modifier.weight(1f)) {
+                if (goal != null) {
+                    Text(
+                        text = goalName(goal),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(ROUND_GOAL_TAG),
+                    )
+                }
+            }
             Text(
                 text = pluralStringResource(R.plurals.round_progress, total, position, total),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
                 // Read out after each decision; the bar shows the same and stays silent.
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
-            RoundProgressBar(progress = position.toFloat() / total)
         }
+        ProgressBar(progress = position.toFloat() / total)
     }
 }
 
-/** Board 2's continuous bar: unlike the M3 indicator it has no gap and no stop dot. */
+/** Board 2's continuous bar, also a goal's: unlike the M3 indicator it has no gap and no stop dot. */
 @Composable
-private fun RoundProgressBar(progress: Float) {
+internal fun ProgressBar(progress: Float) {
     val shape = RoundedCornerShape(dimensionResource(R.dimen.round_progress_corner_radius))
     Box(
         modifier =
