@@ -127,7 +127,33 @@ class GoalTest {
         assertEquals(many.drop(2).take(TEN), nextRound(many, done, Goal(folders = setOf(CAMERA))).photos)
     }
 
+    // PR 12, item 2 (UX FINAL): "ab 5 MB" and "ab 10 MB" take a photo of at least 5,000,000 or 10,000,000 bytes,
+    // as Android shows sizes; a photo of unknown size (0) fits no size, "Egal" keeps every size.
+    @Test
+    fun aSizeTakesThePhotosOfAtLeastItsBytes() {
+        val sizes = listOf(0L, FIVE_MB - 1, FIVE_MB, TEN_MB - 1, TEN_MB)
+        val sized = sizes.mapIndexed { id, size -> photo(id).copy(size = size) }
+
+        assertEquals(sizes.drop(2), sized.filter(Goal(size = GoalSize.FROM_5_MB)::matches).map { it.size })
+        assertEquals(sizes.drop(4), sized.filter(Goal(size = GoalSize.FROM_10_MB)::matches).map { it.size })
+        assertEquals(sizes, sized.filter(Goal(size = GoalSize.ANY)::matches).map { it.size })
+    }
+
+    // PR 12, item 2: a size narrows the folders and years chosen, as the years narrow the folders.
+    @Test
+    fun aSizeNarrowsTheFoldersAndYearsChosen() {
+        val big = setOf(1, 2, 5)
+        val sized = library.mapIndexed { id, shot -> shot.copy(size = if (id in big) TEN_MB else TEN_MB - 1) }
+        val camera = Goal(folders = setOf(CAMERA), size = GoalSize.FROM_10_MB)
+
+        assertEquals(listOf(1, 5), sized.indices.filter { camera.matches(sized[it]) })
+        assertEquals(listOf(1), sized.indices.filter { camera.copy(years = setOf(Y2023)).matches(sized[it]) })
+        assertEquals(listOf(2), sized.indices.filter { camera.copy(folders = setOf(WHATSAPP)).matches(sized[it]) })
+    }
+
     private companion object {
+        const val FIVE_MB = 5_000_000L
+        const val TEN_MB = 10_000_000L
         const val CAMERA = "Camera"
         const val WHATSAPP = "WhatsApp Images"
         const val MANY = 1000

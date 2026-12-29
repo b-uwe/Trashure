@@ -2,6 +2,7 @@ package io.github.buwe.trashure.ui.photos
 
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -41,6 +42,7 @@ import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.GoalSize
 import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.foldersByOpen
@@ -98,9 +100,12 @@ fun folderOptionTag(folder: String?): String = if (folder == null) "folder_any" 
 /** Test tag of the answer [year] to Wann; null is "Egal". */
 fun yearOptionTag(year: Int?): String = if (year == null) "year_any" else "year:$year"
 
+/** Test tag of the answer [size] to Wie groß. */
+fun sizeOptionTag(size: GoalSize): String = "size:${size.name}"
+
 /**
- * The goal as the user sees it: its folders, then its years as runs upward ("Screenshots 2022–2023"); without
- * either the folders or the years the other alone, without both "Alle Fotos".
+ * The goal as the user sees it: its folders, its years as runs upward and its size, each given
+ * ("Kamera · 2022–2023 · Größer als 10 MB"); without any of them "Alle Fotos".
  */
 @Composable
 internal fun goalName(goal: Goal): String {
@@ -114,9 +119,12 @@ internal fun goalName(goal: Goal): String {
             else -> pluralStringResource(R.plurals.goal_more_folders, more, folders.first(), more)
         }
     val ofYears = yearsName(goal.years).takeIf { goal.years.isNotEmpty() }
-    return when {
-        ofFolders != null && ofYears != null -> stringResource(R.string.goal_folders_years, ofFolders, ofYears)
-        else -> ofFolders ?: ofYears ?: stringResource(R.string.goal_any)
+    val ofSize = goal.size.goalName?.let { stringResource(it) }
+    val parts = listOfNotNull(ofFolders, ofYears, ofSize)
+    return if (parts.isEmpty()) {
+        stringResource(R.string.goal_any)
+    } else {
+        parts.reduce { name, part -> stringResource(R.string.goal_folders_years, name, part) }
     }
 }
 
@@ -136,7 +144,8 @@ internal fun yearsName(years: Set<Int>): String {
 }
 
 /**
- * "Neues Ziel": Was is answered by any folders on the phone or "Alle", Wann by any years or "Egal"; the number of
+ * "Neues Ziel": Was is answered by any folders on the phone or "Alle", Wann by any years or "Egal", Wie groß by
+ * one [GoalSize]; the number of
  * photos still to decide follows every answer at once. A choice without any cannot be saved. [onSave] gets the
  * goal, back leaves without one.
  */
@@ -151,7 +160,8 @@ internal fun NewGoalScreen(
     BackHandler(onBack = onBack)
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var years by rememberSaveable { mutableStateOf(emptyList<Int>()) }
-    val goal = Goal(chosen.toSet(), years.toSet())
+    var size by rememberSaveable { mutableStateOf(GoalSize.ANY) }
+    val goal = Goal(chosen.toSet(), years.toSet(), size)
     val count = remember(photos, decided, goal) { goals.count(goal) }
     val title = stringResource(R.string.new_goal_title)
     // Only the choice scrolls: "Ziel speichern" stays at the bottom edge, however many folders there are.
@@ -187,6 +197,8 @@ internal fun NewGoalScreen(
             }
             Text(text = stringResource(R.string.new_goal_when), style = MaterialTheme.typography.titleSmall)
             YearChoice(years = remember(photos, decided) { yearsByOpen(photos, decided) }, years) { years = it }
+            Text(text = stringResource(R.string.new_goal_size), style = MaterialTheme.typography.titleSmall)
+            SizeChoice(size) { size = it }
             GoalCount(goal, count)
         }
         Button(
@@ -276,6 +288,44 @@ private fun YearChoice(
         }
     }
 }
+
+/** Wie groß: one of the [GoalSize]s, "Egal" first. */
+@Composable
+private fun SizeChoice(
+    chosen: GoalSize,
+    onChoose: (GoalSize) -> Unit,
+) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
+        GoalSize.entries.forEach { size ->
+            FilterChip(
+                selected = size == chosen,
+                onClick = { onChoose(size) },
+                label = { Text(stringResource(size.chipLabel)) },
+                modifier = Modifier.testTag(sizeOptionTag(size)),
+            )
+        }
+    }
+}
+
+/** The answer to Wie groß on its chip. */
+@get:StringRes
+private val GoalSize.chipLabel: Int
+    get() =
+        when (this) {
+            GoalSize.ANY -> R.string.new_goal_any_size
+            GoalSize.FROM_5_MB -> R.string.new_goal_from_5_mb
+            GoalSize.FROM_10_MB -> R.string.new_goal_from_10_mb
+        }
+
+/** The size in a goal's name; none for [GoalSize.ANY], which narrows nothing. */
+@get:StringRes
+private val GoalSize.goalName: Int?
+    get() =
+        when (this) {
+            GoalSize.ANY -> null
+            GoalSize.FROM_5_MB -> R.string.goal_from_5_mb
+            GoalSize.FROM_10_MB -> R.string.goal_from_10_mb
+        }
 
 /** The goal being made and how many photos it still holds, or why it holds none to save. */
 @Composable

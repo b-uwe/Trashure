@@ -137,6 +137,23 @@ class FileSortingStoreTest {
         assertEquals(saved, store().load())
     }
 
+    // PR 12, item 2: goals of the same folder told apart only by their size come back after a restart, each with
+    // its size, the round's goal too; a size lost in the file would leave them the same goal.
+    @Test
+    fun goalsToldApartByTheirSizeComeBackAfterARestart() {
+        val any = Goal(folders = setOf(ODD_FOLDER))
+        val big = any.copy(size = GoalSize.FROM_10_MB)
+        val saved =
+            sorting.copy(
+                round = Round(photos = photos(3), decisions = emptyMap(), goal = big),
+                goals = listOf(any, any.copy(size = GoalSize.FROM_5_MB), big).map(::SavedGoal),
+                roundGoal = big,
+            )
+        store().save(saved)
+
+        assertEquals(saved, store().load())
+    }
+
     // D before anything was sorted: a goal saved and removed again stays removed after a restart.
     @Test
     fun aGoalRemovedBeforeAnySortingStaysRemovedAfterARestart() {
@@ -215,9 +232,15 @@ class FileSortingStoreTest {
         assertEquals(later, store().load())
     }
 
+    /** The version this store writes, read from a file it saved: a test of a damaged head keeps up with it. */
+    private fun version(): String {
+        store().save(Sorting.EMPTY)
+        return file.readLines().first().substringBefore("\t")
+    }
+
     @Test
     fun anUnreadableFileMeansNothingSortedNeverACrash() {
-        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002", "4")) {
+        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002", version())) {
             file.writeText(content)
 
             assertEquals(content, Sorting.EMPTY, store().load())
@@ -288,7 +311,7 @@ class FileSortingStoreTest {
     fun aDamagedChosenGoalMeansNothingSorted() {
         store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
         val body = file.readLines().drop(1)
-        for (head in listOf("4\t-1", "4\tx", "4\t1")) {
+        for (head in listOf("-1", "x", "1").map { "${version()}\t$it" }) {
             file.writeText((listOf(head) + body).joinToString("\n"))
 
             assertEquals(head, Sorting.EMPTY, store().load())
@@ -346,9 +369,10 @@ class FileSortingStoreTest {
     fun aFileOfAnEarlierVersionMeansNothingSorted() {
         store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
         val lines = file.readLines()
-        // 2: PR 10, no count; 3: PR 11 item 1, a single goal.
-        for (version in listOf("2", "3")) {
-            file.writeText((listOf(version) + lines.drop(1)).joinToString("\n"))
+        // 2: PR 10, no count; 3: PR 11 item 1, a single goal; 4: PR 11, goals without a size. Only the version
+        // changes, the rest of the head stays, so nothing but the version can turn the file down.
+        for (version in listOf("2", "3", "4")) {
+            file.writeText((listOf(lines.first().replaceBefore("\t", version)) + lines.drop(1)).joinToString("\n"))
 
             assertEquals(version, Sorting.EMPTY, store().load())
         }
