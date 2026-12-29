@@ -164,7 +164,7 @@ class GoalsViewModelTest {
             val vm = opened()
             vm.saved(camera)
 
-            vm.goals.remove(0)
+            vm.goals.remove(camera)
             settle()
 
             assertEquals(emptyList<Goal>(), vm.goalList())
@@ -181,7 +181,7 @@ class GoalsViewModelTest {
             val vm = opened()
             vm.saved(camera)
             sortingStore.full = true
-            vm.goals.remove(0)
+            vm.goals.remove(camera)
             settle()
 
             assertTrue(vm.storageFull.value)
@@ -204,8 +204,11 @@ class GoalsViewModelTest {
         settle()
     }
 
-    private fun PhotoAccessViewModel.removed(index: Int = 0) {
-        goals.remove(index)
+    /** "Ziel entfernen" on row [index] of "Meine Ziele" as it shows. */
+    private fun PhotoAccessViewModel.removed(index: Int = 0) = removed(goalList()[index])
+
+    private fun PhotoAccessViewModel.removed(goal: Goal) {
+        goals.remove(goal)
         settle()
     }
 
@@ -580,12 +583,69 @@ class GoalsViewModelTest {
     private val whatsapp = Goal(folders = setOf(WHATSAPP))
     private val whatsappPhotos = library.filter { it.folder == WHATSAPP }
 
-    private fun PhotoAccessViewModel.chose(index: Int) {
-        goals.choose(index)
+    /** Row [index] of "Meine Ziele" tapped as it shows. */
+    private fun PhotoAccessViewModel.chose(index: Int) = chose(goalList()[index])
+
+    private fun PhotoAccessViewModel.chose(goal: Goal) {
+        goals.choose(goal)
         settle()
     }
 
     private fun active() = sortingStore.sorting.activeGoal(listed)
+
+    /** Three goals on "Meine Ziele", then storage full: Kamera removed, not saved, so the list still shows three. */
+    private fun threeGoalsAndKameraRemovedUnsaved(): PhotoAccessViewModel {
+        val vm = opened()
+        listOf(camera, whatsapp, cameraAndWhatsapp).forEach { vm.saved(it) }
+        sortingStore.full = true
+        vm.removed(camera)
+        assertEquals(listOf(camera, whatsapp, cameraAndWhatsapp), vm.goalList())
+        return vm
+    }
+
+    private val cameraAndWhatsapp = Goal(folders = setOf(CAMERA, WHATSAPP))
+
+    // PR 11, reviewer finding B: with storage full a goal tapped on the list still shown is the one that goes or is
+    // chosen, never the one moved into its place, and the app does not crash.
+    @Test
+    fun aGoalTappedWhileStorageIsFullIsTheOneRemoved() =
+        runTest(dispatcher) {
+            val vm = threeGoalsAndKameraRemovedUnsaved()
+            vm.removed(whatsapp)
+            sortingStore.full = false
+            vm.retrySave()
+            settle()
+
+            assertEquals(listOf(cameraAndWhatsapp), opened().goalList())
+        }
+
+    // PR 11, reviewer finding B: a second tap on a row already gone (a double tap on "Ziel entfernen") changes
+    // nothing: the goal chosen stays the one that gives the round, and the app does not crash.
+    @Test
+    fun aTapOnAGoalAlreadyRemovedChangesNothing() =
+        runTest(dispatcher) {
+            val vm = opened()
+            listOf(camera, whatsapp, cameraAndWhatsapp).forEach { vm.saved(it) }
+            vm.chose(cameraAndWhatsapp)
+            repeat(2) { vm.removed(camera) }
+            vm.chose(camera)
+
+            assertEquals(listOf(whatsapp, cameraAndWhatsapp), opened().goalList())
+            assertEquals(1, active())
+        }
+
+    @Test
+    fun aGoalChosenWhileStorageIsFullIsTheOneThatGivesTheRound() =
+        runTest(dispatcher) {
+            val vm = threeGoalsAndKameraRemovedUnsaved()
+            vm.chose(cameraAndWhatsapp)
+            sortingStore.full = false
+            vm.retrySave()
+            settle()
+
+            assertEquals(listOf(whatsapp, cameraAndWhatsapp), vm.goalList())
+            assertEquals(1, active())
+        }
 
     // PR 11, item 2a (page rev 8, Uwe: „Ich tippe das Ziel an“) after a process death: goals line up in the order
     // they were made, the first one made is active; the goal tapped gives the next round, after a restart too.

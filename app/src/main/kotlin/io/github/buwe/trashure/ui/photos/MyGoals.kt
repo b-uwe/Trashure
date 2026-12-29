@@ -32,6 +32,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.GoalProgress
 
 /**
@@ -42,8 +43,8 @@ import io.github.buwe.trashure.photos.GoalProgress
 internal fun MyGoals(
     goals: ShownGoals,
     onNew: () -> Unit,
-    onChoose: (Int) -> Unit,
-    onRemove: (Int) -> Unit,
+    onChoose: (Goal) -> Unit,
+    onRemove: (Goal) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
         Text(
@@ -59,8 +60,8 @@ internal fun MyGoals(
             GoalRow(
                 goal = goal,
                 active = index == goals.active,
-                onChoose = { onChoose(index) },
-                onRemove = { onRemove(index) },
+                onChoose = { onChoose(goal.goal) },
+                onRemove = { onRemove(goal.goal) },
             )
         }
         OutlinedButton(

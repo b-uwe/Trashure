@@ -20,7 +20,7 @@ class GoalSteps internal constructor(
     fun save(goal: Goal): Job {
         val photos = photos()
         return keeper.change {
-            val index = it.goals.indexOfFirst { saved -> saved.goal == goal }
+            val index = it.indexOf(goal)
             when {
                 index < 0 -> it.copy(goals = it.goals + SavedGoal(goal))
                 it.goalProgress(photos)[index].finished -> it
@@ -29,18 +29,27 @@ class GoalSteps internal constructor(
         }
     }
 
-    /** A goal tapped on "Meine Ziele": the next round follows it while it holds photos still open. */
-    fun choose(index: Int): Job = keeper.change { it.copy(chosen = index) }
+    /**
+     * A goal tapped on "Meine Ziele": the next round follows it while it holds photos still open. Found by the goal
+     * itself, not by its row, as the rows on screen may lag behind; a goal no longer saved changes nothing.
+     */
+    fun choose(goal: Goal): Job =
+        keeper.change {
+            val index = it.indexOf(goal)
+            if (index < 0) it else it.copy(chosen = index)
+        }
 
     /**
-     * "Ziel entfernen" of the goal at [index], offered only while no round is on screen; its count is forgotten.
+     * "Ziel entfernen" of [goal], found as in [choose]; offered only while no round is on screen; its count is
+     * forgotten.
      * A paused round started for it ends as any round does, on "Runde geschafft" with what was decided so far
      * ([endedEarly]); any other paused round stays paused. The goal tapped stays chosen; if it was this one, the
      * topmost goal is chosen.
      */
-    fun remove(index: Int): Job =
+    fun remove(goal: Goal): Job =
         keeper.change {
-            val goal = it.goals[index].goal
+            val index = it.indexOf(goal)
+            if (index < 0) return@change it
             val chosen =
                 when {
                     index < it.chosen -> it.chosen - 1
@@ -57,6 +66,9 @@ class GoalSteps internal constructor(
             if (round?.goal == goal) without.copy(round = round.endedEarly(), paused = false) else without
         }
 }
+
+/** Where [goal] stands on "Meine Ziele", or -1 if it is not saved. */
+private fun Sorting.indexOf(goal: Goal): Int = goals.indexOfFirst { it.goal == goal }
 
 /**
  * The round through at once, as "Ziel entfernen" in a pause ends it: only the photos decided so far stay, the
