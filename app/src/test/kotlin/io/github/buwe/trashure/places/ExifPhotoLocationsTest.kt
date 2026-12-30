@@ -90,12 +90,16 @@ class ExifPhotoLocationsTest {
         assertNull(locate())
     }
 
-    // Without ACCESS_MEDIA_LOCATION Android refuses the original.
+    // Without access to the photo Android throws SecurityException; without ACCESS_MEDIA_LOCATION MediaProvider
+    // turns the original down with UnsupportedOperationException.
     @Test
     fun aPhotoTheAppMayNotReadHasNoPosition() {
-        serve { throw SecurityException("ACCESS_MEDIA_LOCATION") }
+        val refusals = listOf(SecurityException("READ_MEDIA_IMAGES"), UnsupportedOperationException("No location"))
+        for (refusal in refusals) {
+            serve { throw refusal }
 
-        assertNull(locate())
+            assertNull(refusal.toString(), locate())
+        }
     }
 
     // Broken while read, or gone before it could be opened (the resolver hands out no stream).

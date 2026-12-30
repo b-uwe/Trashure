@@ -15,9 +15,10 @@ fun interface PhotoLocations {
 
 /**
  * Reads the GPS position from the photo's EXIF data on [dispatcher], never on the caller's thread. The original is
- * requested, as Android strips the position from every other copy; without ACCESS_MEDIA_LOCATION Android refuses
- * it, and the answer is null, as for a photo that is gone, broken, or not one of MediaStore's: those are what
- * ContentResolver and ExifInterface throw for a single photo. The position is handed on once and never kept or logged.
+ * requested, as Android strips the position from every other copy; without ACCESS_MEDIA_LOCATION MediaProvider
+ * refuses it with an UnsupportedOperationException, and the answer is null, as for a photo that is gone, broken, or
+ * not one of MediaStore's: those are what ContentResolver and ExifInterface throw for a single photo. The position
+ * is handed on once and never kept or logged.
  */
 class ExifPhotoLocations(
     private val resolver: ContentResolver,
@@ -34,8 +35,12 @@ class ExifPhotoLocations(
                 val known = photo.use { android.media.ExifInterface(it).getLatLong(latLon) }
                 val (lat, lon) = latLon
                 if (known) LonLat(lon.toDouble(), lat.toDouble()) else null
+            } catch (_: UnsupportedOperationException) {
+                // No ACCESS_MEDIA_LOCATION: MediaProvider refuses the original. The photo keeps no place, the others
+                // are still read.
+                null
             } catch (_: SecurityException) {
-                // No ACCESS_MEDIA_LOCATION: the photo keeps no place, the others are still read.
+                // Any other refusal of the photo: no place either.
                 null
             } catch (_: IOException) {
                 // Gone or broken: no place either.
