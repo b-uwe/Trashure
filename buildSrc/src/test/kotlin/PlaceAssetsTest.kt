@@ -46,6 +46,16 @@ class PlaceAssetsTest {
         assertEquals(mapOf(4L to "ISLAND", 5L to "OUTER"), PlaceAssets.assignCities(cities, PROVINCES))
     }
 
+    // Far north a degree of longitude is half as long: 1.5° east are 83 km, 1° north are 111 km (Kerch).
+    @Test
+    fun theNearestProvinceIsMeasuredInKilometresNotDegrees() {
+        val east = SourceProvince("EAST", "NN.1", "East", "NN", listOf(box(1.5, 59.5, 2.5, 60.5)))
+        val north = SourceProvince("NORTH", "NN.2", "North", "NN", listOf(box(-0.5, 61.0, 0.5, 62.0)))
+        val farNorth = city(id = 10, at = LonLat(0.0, 60.0), admin1Code = "9", country = "NN")
+
+        assertEquals(mapOf(10L to "EAST"), PlaceAssets.assignCities(listOf(farNorth), listOf(north, east)))
+    }
+
     @Test
     fun aCityNeverLandsInAProvinceOfAnotherCountryNotEvenInsideItsBorder() {
         val cities =
@@ -92,6 +102,19 @@ class PlaceAssetsTest {
             from: Double,
             to: Double,
         ) = listOf(LonLat(from, from), LonLat(to, from), LonLat(to, to), LonLat(from, to), LonLat(from, from))
+
+        fun box(
+            west: Double,
+            south: Double,
+            east: Double,
+            north: Double,
+        ) = listOf(
+            LonLat(west, south),
+            LonLat(east, south),
+            LonLat(east, north),
+            LonLat(west, north),
+            LonLat(west, south),
+        )
 
         fun square() = ring(0.0, 1.0)
 

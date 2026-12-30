@@ -67,7 +67,8 @@ object PlaceAssets {
     /**
      * Province code each city belongs to, keyed by GeoNames id, always within the city's own country: the
      * province whose (simplified) border holds the city, else the one whose [SourceProvince.gnA1Code] matches its
-     * admin-1 code, else the one with the nearest border. A city whose country has no province is missing.
+     * admin-1 code, else the one whose border is nearest in kilometres. A city whose country has no province is
+     * missing.
      */
     fun assignCities(
         cities: List<SourceCity>,
@@ -80,7 +81,7 @@ object PlaceAssets {
                 val province =
                     candidates.firstOrNull { it.rings.holds(city.position) }
                         ?: candidates.firstOrNull { it.gnA1Code == "${city.countryIso2}.${city.admin1Code}" }
-                        ?: candidates.minByOrNull { it.rings.borderDistanceTo(city.position) }
+                        ?: candidates.minByOrNull { it.rings.kmToBorder(city.position) }
                 province?.let { city.id to it.code }
             }.toMap()
     }

@@ -4,7 +4,11 @@
  */
 package io.github.buwe.trashure.places
 
+import kotlin.math.cos
 import kotlin.math.hypot
+
+/** Kilometres per degree of latitude, earth radius 6371 km. */
+const val KM_PER_DEGREE = 111.195
 
 /** Distance in degrees from this point to the segment [start]–[end]; to [start] if the segment is a point. */
 fun LonLat.distanceTo(
@@ -27,8 +31,18 @@ fun LonLat.distanceTo(
 fun List<List<LonLat>>.holds(point: LonLat): Boolean = sumOf { ring -> ring.crossingsLeftOf(point) } % 2 == 1
 
 /** Shortest distance in degrees from [point] to any edge of these rings; every list holds rings of 4 points or more. */
-fun List<List<LonLat>>.borderDistanceTo(point: LonLat): Double =
+private fun List<List<LonLat>>.borderDistanceTo(point: LonLat): Double =
     flatMap { ring -> ring.zipWithNext() }.map { (a, b) -> point.distanceTo(a, b) }.min()
+
+/**
+ * Kilometres from [point] to the nearest edge of these rings, on a plane laid flat at [point]'s latitude: a degree of
+ * longitude shrinks with cos(latitude), so near the poles it is far less than a degree of latitude.
+ */
+fun List<List<LonLat>>.kmToBorder(point: LonLat): Double {
+    val eastward = cos(Math.toRadians(point.lat))
+    val flat = map { ring -> ring.map { LonLat((it.lon - point.lon) * eastward, it.lat - point.lat) } }
+    return flat.borderDistanceTo(LonLat(0.0, 0.0)) * KM_PER_DEGREE
+}
 
 private fun List<LonLat>.crossingsLeftOf(point: LonLat): Int =
     zipWithNext().count { (a, b) ->

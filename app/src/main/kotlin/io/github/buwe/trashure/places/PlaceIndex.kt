@@ -28,7 +28,7 @@ class PlaceIndex private constructor(
     private fun nearestCoast(point: LonLat): Province? =
         provinces
             .filter { it.box.reaches(point, COAST_KM) }
-            .map { it to point.kmToBorderOf(it.rings) }
+            .map { it to it.rings.kmToBorder(point) }
             .filter { (_, km) -> km <= COAST_KM }
             .minByOrNull { (_, km) -> km }
             ?.first
@@ -80,9 +80,6 @@ class PlaceIndex private constructor(
     companion object {
         const val COAST_KM = 3.0
         const val CITY_KM = 25.0
-
-        /** Kilometres per degree of latitude, earth radius 6371 km. */
-        private const val KM_PER_DEGREE = 111.195
         private const val STEPS_PER_DEGREE = 1_000.0
         private const val BITS_PER_BYTE = 7
         private const val LOW_BITS = 0x7F
@@ -148,15 +145,8 @@ class PlaceIndex private constructor(
             return (raw ushr 1) xor -(raw and 1)
         }
 
-        /** Kilometres from this point to [other], on a plane laid flat at this point's latitude. */
+        /** Kilometres from this point to [other], on the same plane as [kmToBorder]. */
         private fun LonLat.kmTo(other: LonLat): Double =
             hypot((other.lon - lon) * cos(Math.toRadians(lat)), other.lat - lat) * KM_PER_DEGREE
-
-        /** Kilometres from this point to the nearest edge of [rings], on the same plane as [kmTo]. */
-        private fun LonLat.kmToBorderOf(rings: List<List<LonLat>>): Double {
-            val eastward = cos(Math.toRadians(lat))
-            val flat = rings.map { ring -> ring.map { LonLat((it.lon - lon) * eastward, it.lat - lat) } }
-            return flat.borderDistanceTo(LonLat(0.0, 0.0)) * KM_PER_DEGREE
-        }
     }
 }
