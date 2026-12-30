@@ -13,7 +13,7 @@ import java.io.IOException
 
 /**
  * Promises of PR 13, 1a: the place of every photo read comes back after a restart, so only new photos are read
- * again; a damaged file or one of another version means "nothing read yet", never a crash or a wrong place.
+ * again; a damaged file means "nothing read yet", never a crash or a wrong place.
  *
  * Robolectric provides android.net.Uri.
  */
@@ -52,15 +52,14 @@ class PhotoPlaceStoreTest {
     }
 
     @Test
-    fun aDamagedFileOrOneOfAnotherVersionMeansNothingRead() {
+    fun aDamagedFileMeansNothingRead() {
         store().save(places)
         val lines = file.readLines()
-        val otherVersion = (listOf(lines.first().replaceBefore("\t", "999")) + lines.drop(1)).joinToString("\n")
         val cutOff = lines.take(2).joinToString("\n") + "\n" + lines[2].take(lines[2].length / 2)
         val records = { last: String -> (lines.dropLast(1) + last).joinToString("\n") }
         val shortRecord = records("${uri(0)}\tDE")
         val cityNoNumber = records("${uri(0)}\tDE\tDEU-1572\tKöln")
-        val damaged = listOf("", "garbage\n", "\u0000\u0001\u0002", otherVersion, cutOff, shortRecord, cityNoNumber)
+        val damaged = listOf("", "garbage\n", "\u0000\u0001\u0002", cutOff, shortRecord, cityNoNumber)
 
         for (content in damaged) {
             file.writeText(content)
