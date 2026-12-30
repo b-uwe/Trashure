@@ -107,15 +107,14 @@ class PlaceReaderTest {
         assertTrue(asked.isEmpty())
     }
 
-    // Over many photos the count goes up and ends at all of them, never past.
+    // Over many photos the count goes up photo by photo and ends at all of them, never past.
     @Test
     fun theCountClimbsToAllPhotosNotReadYet() {
         val counted = read(reader(), uris(0 until MANY)).filterIsInstance<PlaceProgress.Reading>()
 
-        assertTrue(counted.size > 1)
-        assertTrue(counted.all { it.total == MANY && it.done <= MANY })
-        assertEquals(counted.map { it.done }.sorted(), counted.map { it.done })
-        assertEquals(MANY, counted.last().done)
+        // Device test of 0.0.18: "N von M" moves with every photo read, not once per batch.
+        assertTrue(counted.all { it.total == MANY })
+        assertEquals((0..MANY).toList(), counted.map { it.done })
     }
 
     // Process death mid-way: what was saved is not read again, at most the last unsaved batch is.

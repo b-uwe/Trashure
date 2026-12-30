@@ -34,8 +34,9 @@ class PlaceReader(
 
     /**
      * Reads the photos of [uris] not known yet: [PlaceProgress.Reading] "done von total" of those after each
-     * [BATCH], from 0, then [PlaceProgress.Read] with the places of every one of [uris]; or [PlaceProgress.Failed] if
-     * the place lists cannot be read, [PlaceProgress.Refused] if the app may not read locations.
+     * photo, from 0, saved after each [BATCH]; then [PlaceProgress.Read] with the places of every one of [uris]; or
+     * [PlaceProgress.Failed] if the place lists cannot be read, [PlaceProgress.Refused] if the app may not read
+     * locations.
      */
     fun read(uris: List<Uri>): Flow<PlaceProgress> =
         flow {
@@ -46,7 +47,9 @@ class PlaceReader(
                 val index = indexOrNull() ?: return@flow emit(PlaceProgress.Failed)
                 val read =
                     try {
-                        batch.associateWith { uri -> placeOf(uri, index) }
+                        batch.associateWith { uri ->
+                            placeOf(uri, index).also { emit(PlaceProgress.Reading(++done, missing.size)) }
+                        }
                     } catch (_: LocationRefused) {
                         return@flow emit(PlaceProgress.Refused)
                     }
@@ -54,8 +57,6 @@ class PlaceReader(
                     places += read
                     saveQuietly(places)
                 }
-                done += batch.size
-                emit(PlaceProgress.Reading(done, missing.size))
             }
             emit(PlaceProgress.Read(withKnown { places -> uris.associateWith(places::getValue) }))
         }.flowOn(dispatcher)
