@@ -30,6 +30,7 @@ import java.io.InputStream
 import java.util.concurrent.Callable
 import java.util.concurrent.Executors
 import java.util.function.Supplier
+import kotlin.math.withSign
 
 /**
  * Promises of PR 13, 1a: a photo's position comes from its EXIF data, south and west included. The original is
@@ -56,7 +57,7 @@ class ExifPhotoLocationsTest {
 
     @Test
     fun theOriginalTellsWhereThePhotoWasTakenInEveryHemisphere() {
-        for (at in listOf(LonLat(6.95, 50.93333), LonLat(-43.2, -22.9))) {
+        for (at in listOf(LonLat(6.95, 50.93333), LonLat(-43.2, -22.9), A_CORUNA)) {
             serve { jpeg(at) }
 
             val read = locate()
@@ -89,6 +90,18 @@ class ExifPhotoLocationsTest {
         serve { jpeg() }
 
         assertNull(locate())
+    }
+
+    // Device test of 0.0.18: without a fix Uwe's camera writes GPS 0/0. Uwe: "Geo-Koordinaten EXAKT 0.00,0.00 ist wie
+    // 'Keine Geo-Koordinaten' zu behandeln!": "Ohne Ortsangabe", never "Auf See", with refs or without.
+    @Test
+    fun gpsZeroZeroIsNoPosition() {
+        // South and west turn the zero into -0.0: still no place.
+        for ((at, refs) in listOf(LonLat(0.0, 0.0) to false, LonLat(0.0, 0.0) to true, LonLat(-0.0, -0.0) to true)) {
+            serve { jpeg(at, refs) }
+
+            assertNull("$at refs $refs", locate())
+        }
     }
 
     // Without access to the photo Android throws SecurityException: that photo has no position.
@@ -138,19 +151,30 @@ class ExifPhotoLocationsTest {
         const val MEDIA = MediaStore.AUTHORITY
 
         /** The smallest JPEG, with the position at [at] written by Android's own ExifInterface, or none. */
-        fun jpeg(at: LonLat? = null): InputStream {
+        fun jpeg(
+            at: LonLat? = null,
+            refs: Boolean = true,
+        ): InputStream {
             val file = File.createTempFile("photo", ".jpg")
             file.writeBytes(listOf(0xFF, 0xD8, 0xFF, 0xD9).map(Int::toByte).toByteArray())
             if (at != null) {
                 val exif = ExifInterface(file.absolutePath)
                 exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE, at.lat.degrees())
-                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, if (at.lat < 0) "S" else "N")
+                exif.setAttribute(ExifInterface.TAG_GPS_LATITUDE_REF, ref(refs, at.lat, "S", "N"))
                 exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE, at.lon.degrees())
-                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, if (at.lon < 0) "W" else "E")
+                exif.setAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF, ref(refs, at.lon, "W", "E"))
                 exif.saveAttributes()
             }
             return ByteArrayInputStream(file.readBytes()).also { _ -> file.delete() }
         }
+
+        /** The hemisphere as EXIF writes it, by the sign even of a zero; empty for a camera that leaves it out. */
+        fun ref(
+            refs: Boolean,
+            degrees: Double,
+            negative: String,
+            positive: String,
+        ) = if (!refs) "" else if (1.0.withSign(degrees) < 0) negative else positive
 
         /** Degrees as EXIF writes them: whole degrees, minutes and seconds in thousandths. */
         fun Double.degrees(): String {
@@ -160,6 +184,9 @@ class ExifPhotoLocationsTest {
 
         const val SECONDS_PER_DEGREE = 3_600
         const val MILLI = 1_000
+
+        /** West and north: the photos of the device test of 0.0.18 that were taken there keep their place. */
+        val A_CORUNA = LonLat(-8.4115, 43.3623)
     }
 }
 

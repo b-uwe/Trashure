@@ -45,6 +45,14 @@ class RealPlaceListTest {
         assertEquals("CY", index.placeAt(LonLat(33.31729, 35.33634)).country)
     }
 
+    // PR 14, device test of 0.0.18: photos in A Coruña showed up "Auf See".
+    @Test
+    fun aCorunaIsInSpain() {
+        val places = listOf(LonLat(-8.4115, 43.3623), LonLat(-8.3960, 43.3680)).map(index::placeAt)
+
+        assertEquals(places.toString(), listOf("ES", "ES"), places.map { it.country })
+    }
+
     private companion object {
         val POINTS =
             mapOf(

@@ -26,8 +26,8 @@ class LocationRefused(
  * requested, as Android strips the position from every other copy; without ACCESS_MEDIA_LOCATION MediaProvider
  * refuses it with an UnsupportedOperationException, thrown on as [LocationRefused]. The answer is null for a photo
  * that is gone, broken, or not one of MediaStore's: those are what ContentResolver and ExifInterface throw for a
- * single photo. The position
- * is handed on once and never kept or logged.
+ * single photo, and for exactly 0/0, which cameras write without a fix. The position is handed on once and never
+ * kept or logged.
  */
 class ExifPhotoLocations(
     private val resolver: ContentResolver,
@@ -43,7 +43,9 @@ class ExifPhotoLocations(
                 val latLon = FloatArray(2)
                 val known = photo.use { android.media.ExifInterface(it).getLatLong(latLon) }
                 val (lat, lon) = latLon
-                if (known) LonLat(lon.toDouble(), lat.toDouble()) else null
+                // Exactly 0/0 is a camera without a fix, not a place in the sea: no place either. Compared as numbers,
+                // so -0 (0 with an S or W ref) is 0 as well.
+                if (known && latLon.any { it != 0f }) LonLat(lon.toDouble(), lat.toDouble()) else null
             } catch (refused: UnsupportedOperationException) {
                 // No ACCESS_MEDIA_LOCATION: MediaProvider refuses the original of every photo, so none is read.
                 throw LocationRefused(refused)
