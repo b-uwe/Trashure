@@ -37,6 +37,7 @@ import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.SavedGoal
 import io.github.buwe.trashure.photos.Sorting
+import io.github.buwe.trashure.photos.noPlaces
 import io.github.buwe.trashure.photos.photo
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -72,7 +73,8 @@ class GoalsScreenTest {
 
     private fun show(photos: List<Photo> = library) {
         val trash = RecordingPhotoTrash()
-        viewModel = PhotoAccessViewModel({ photos }, NeverAskedStore(), Dispatchers.Unconfined, sortingStore, trash)
+        viewModel =
+            PhotoAccessViewModel({ photos }, NeverAskedStore(), Dispatchers.Unconfined, sortingStore, trash, noPlaces())
         viewModel.refresh(granted = true, rationale = false)
         rule.setContent { PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = NoThumbnails) }
         rule.waitForIdle()

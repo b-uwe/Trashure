@@ -51,7 +51,7 @@ class TrashRequestsTest {
 
     /** "Runde geschafft" for photos 0 to 2: 0 and 2 Trash, 1 Treasure, dialogs collected as the screen does. */
     private fun TestScope.roundDone(): PhotoAccessViewModel {
-        val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash)
+        val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash, noPlaces())
         collectDialogs(vm)
         vm.refresh(granted = true, rationale = false)
         settle()
@@ -294,7 +294,7 @@ class TrashRequestsTest {
 
     /** A new ViewModel on the same saved file, as after Android ended the app. */
     private fun reopened(): PhotoAccessViewModel {
-        val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash)
+        val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash, noPlaces())
         vm.refresh(granted = true, rationale = false)
         settle()
         return vm
@@ -364,7 +364,7 @@ class TrashRequestsTest {
     @Test
     fun withoutARoundNothingIsAsked() =
         runTest(dispatcher) {
-            val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash)
+            val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash, noPlaces())
             collectDialogs(vm)
             vm.refresh(granted = true, rationale = false)
             settle()
@@ -379,7 +379,7 @@ class TrashRequestsTest {
     @Test
     fun aRunningRoundAsksNothing() =
         runTest(dispatcher) {
-            val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash)
+            val vm = PhotoAccessViewModel({ library() }, NoAnswers(), dispatcher, sortingStore, photoTrash, noPlaces())
             collectDialogs(vm)
             vm.refresh(granted = true, rationale = false)
             settle()

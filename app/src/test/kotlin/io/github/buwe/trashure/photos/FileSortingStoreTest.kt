@@ -1,6 +1,7 @@
 package io.github.buwe.trashure.photos
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.buwe.trashure.places.PlaceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -99,6 +100,12 @@ class FileSortingStoreTest {
                 Goal(setOf(ODD_FOLDER), YEARS),
                 Goal(setOf(UNNAMED_FOLDER)),
                 Goal(setOf(UNNAMED_FOLDER), YEARS),
+                // PR 14, item 1: Wo, at every level, alone and together with Was and Wann.
+                Goal(place = PlaceKey.Country("DE")),
+                Goal(setOf(ODD_FOLDER), YEARS, place = PlaceKey.Province("DEU-1572")),
+                Goal(place = PlaceKey.City(2_886_242L)),
+                Goal(place = PlaceKey.AtSea),
+                Goal(place = PlaceKey.NoLocation),
             )
         goals.forEach { goal ->
             val saved =
@@ -232,28 +239,13 @@ class FileSortingStoreTest {
         assertEquals(later, store().load())
     }
 
-    /** The version this store writes, read from a file it saved: a test of a damaged head keeps up with it. */
-    private fun version(): String {
-        store().save(Sorting.EMPTY)
-        return file.readLines().first().substringBefore("\t")
-    }
-
     @Test
     fun anUnreadableFileMeansNothingSortedNeverACrash() {
-        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002", version())) {
+        for (content in listOf("", "garbage\n", "\u0000\u0001\u0002")) {
             file.writeText(content)
 
             assertEquals(content, Sorting.EMPTY, store().load())
         }
-    }
-
-    // A file written by another app version is not guessed at: it counts as nothing sorted.
-    @Test
-    fun aFileOfAnotherVersionMeansNothingSorted() {
-        store().save(sorting)
-        file.writeText((listOf("999") + file.readLines().drop(1)).joinToString("\n"))
-
-        assertEquals(Sorting.EMPTY, store().load())
     }
 
     // A file damaged in any one record is not half trusted: a lost Treasure must never pass as "undecided".
@@ -311,7 +303,7 @@ class FileSortingStoreTest {
     fun aDamagedChosenGoalMeansNothingSorted() {
         store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
         val body = file.readLines().drop(1)
-        for (head in listOf("-1", "x", "1").map { "${version()}\t$it" }) {
+        for (head in listOf("-1", "x", "1")) {
             file.writeText((listOf(head) + body).joinToString("\n"))
 
             assertEquals(head, Sorting.EMPTY, store().load())
@@ -361,21 +353,6 @@ class FileSortingStoreTest {
         store().save(saved)
 
         assertEquals(saved, store().load())
-    }
-
-    // PR 11: a file of PR 10 knows no count, one of item 1 only one goal; neither is guessed at, each counts as
-    // nothing sorted, as any file of another version (data may break before 1.0.0).
-    @Test
-    fun aFileOfAnEarlierVersionMeansNothingSorted() {
-        store().save(sorting.copy(goals = listOf(SavedGoal(Goal(setOf(ODD_FOLDER))))))
-        val lines = file.readLines()
-        // 2: PR 10, no count; 3: PR 11 item 1, a single goal; 4: PR 11, goals without a size. Only the version
-        // changes, the rest of the head stays, so nothing but the version can turn the file down.
-        for (version in listOf("2", "3", "4")) {
-            file.writeText((listOf(lines.first().replaceBefore("\t", version)) + lines.drop(1)).joinToString("\n"))
-
-            assertEquals(version, Sorting.EMPTY, store().load())
-        }
     }
 
     // A save that cannot be written (e.g. storage full) must not crash the app, nor damage the last saved state.

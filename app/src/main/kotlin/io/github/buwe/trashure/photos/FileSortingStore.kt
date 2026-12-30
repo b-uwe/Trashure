@@ -3,6 +3,7 @@ package io.github.buwe.trashure.photos
 import android.net.Uri
 import android.util.AtomicFile
 import androidx.core.net.toUri
+import io.github.buwe.trashure.places.PlaceKey
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -11,9 +12,10 @@ import java.io.IOException
  * Keeps the [Sorting] in one private file of the app; allowBackup="false" and the data extraction rules keep it
  * on the device. [AtomicFile] replaces the file as a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION] and, after a tab, [Sorting.chosen]. Each goal follows in its order as a
+ * Format: the first line is [Sorting.chosen]. Each goal follows in its order as a
  * [GOAL] line: after a tab the name of its [GoalSize], then its years joined by
- * [LIST_SEPARATOR], empty for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
+ * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its place, empty for "Egal", then one field
+ * per folder, none for "Alle", each name percent-encoded so
  * any name, even an empty one, keeps its tabs and line breaks; below it one "[GOAL_DONE] uri" line per photo
  * counted for it. The goal of the last round, if any, follows as a line of the same form led by [ROUND_GOAL]. A
  * [ROUND] line ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any,
@@ -38,7 +40,7 @@ class FileSortingStore(
             // No file yet, or one that cannot be read: nothing sorted.
             Sorting.EMPTY
         } catch (_: IllegalArgumentException) {
-            // Damaged or of another version: not guessed at, nothing sorted.
+            // Damaged or cut off: not guessed at, nothing sorted.
             Sorting.EMPTY
         }
 
@@ -75,12 +77,10 @@ class FileSortingStore(
     }
 
     private companion object {
-        /** A file of another version is not guessed at: it counts as nothing sorted. */
-        const val VERSION = "5"
-        const val HEAD_FIELDS = 2
         const val GOAL = "goal"
         const val LIST_SEPARATOR = ","
-        const val GOAL_MIN_FIELDS = 3
+        const val GOAL_MIN_FIELDS = 4
+        const val GOAL_PLACE_FIELD = 3
         const val GOAL_DONE_FIELDS = 2
         const val ROUND_GOAL = "round-goal"
         const val ROUND = "round"
@@ -115,7 +115,7 @@ class FileSortingStore(
 
         fun format(sorting: Sorting): String =
             buildList {
-                add(listOf(VERSION, sorting.chosen).joinToString(SEPARATOR))
+                add(sorting.chosen.toString())
                 sorting.goals.forEach { saved ->
                     add(saved.goal.toLine())
                     saved.done.forEach { add(listOf(GOAL_DONE, it).joinToString(SEPARATOR)) }
@@ -141,7 +141,8 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal, led by [kind]. */
         fun Goal.toLine(kind: String = GOAL): String =
-            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode))
+            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR), place?.text.orEmpty()) +
+                folders.map(Uri::encode))
                 .joinToString(SEPARATOR)
 
         /** A photo of the round: its [record], then its year and folder, so a goal still knows it after a restart. */
@@ -166,12 +167,9 @@ class FileSortingStore(
                 .joinToString(SEPARATOR)
         }
 
-        /** The sorting in [lines]; throws [IllegalArgumentException] unless they are a file of this [VERSION]. */
+        /** The sorting in [lines]; throws [IllegalArgumentException] unless they are a whole file of this format. */
         fun parse(lines: List<String>): Sorting {
-            val head = lines.first().split(SEPARATOR)
-            require(head.first() == VERSION) { "Not a file of version $VERSION" }
-            require(head.size == HEAD_FIELDS) { "No goal chosen" }
-            val chosen = head.last().toInt()
+            val chosen = lines.first().toInt()
             val (goals, afterGoals) = takeGoals(lines.drop(1))
             // A damaged file must not choose a goal it does not hold: it counts as nothing sorted.
             require(chosen in 0 until maxOf(goals.size, 1)) { "No goal chosen" }
@@ -246,10 +244,11 @@ class FileSortingStore(
                 folders = drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
                 years = years.mapTo(LinkedHashSet(), String::toInt),
                 size = GoalSize.valueOf(this[1]),
+                place = this[GOAL_PLACE_FIELD].ifEmpty { null }?.let(PlaceKey::of),
             )
         }
 
-        /** One record; throws [IllegalArgumentException] if it is not one this [VERSION] writes. */
+        /** One record; throws [IllegalArgumentException] if it is not one this store writes. */
         fun String.toRecord(): Record {
             val fields = split(SEPARATOR)
             val inRound = IN_ROUND[fields[KIND_FIELD]]

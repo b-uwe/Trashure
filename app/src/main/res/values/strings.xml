@@ -101,6 +101,29 @@
         <item quantity="other">%d Fotos, über die du noch nicht entschieden hast</item>
     </plurals>
     <string name="new_goal_save">Ziel speichern</string>
+    <string name="new_goal_where">Wo?</string>
+    <string name="new_goal_any_place">Egal</string>
+    <string name="new_goal_choose_place">Ort wählen …</string>
+    <string name="new_goal_no_place_permission">Für Ziele nach Ort fehlt Trashure die Berechtigung, die Standorte in deinen Fotos zu lesen.</string>
+    <!-- The language country names are shown in: the language of these strings. -->
+    <string name="place_names_language">de</string>
+    <string name="place_title">Wo?</string>
+    <string name="place_back">Zurück zu Neues Ziel</string>
+    <string name="place_reading">Die App liest einmal die Aufnahmeorte aus deinen Fotos.</string>
+    <plurals name="place_progress">
+        <item quantity="one">%1$d von %2$d Foto gelesen</item>
+        <item quantity="other">%1$d von %2$d Fotos gelesen</item>
+    </plurals>
+    <string name="place_failed">Die Aufnahmeorte konnten nicht gelesen werden.</string>
+    <string name="place_retry">Nochmal versuchen</string>
+    <string name="place_at_sea">Auf See</string>
+    <string name="place_no_location">Ohne Ortsangabe</string>
+    <plurals name="place_open">
+        <item quantity="one">%d Foto</item>
+        <item quantity="other">%d Fotos</item>
+    </plurals>
+    <string name="place_apply">Übernehmen</string>
+    <string name="place_source">Ortsnamen: GeoNames (geonames.org), CC BY 4.0, gekürzt · Meere: Natural Earth</string>
     <plurals name="goal_progress">
         <item quantity="one">%1$d von %2$d</item>
         <item quantity="other">%1$d von %2$d</item>

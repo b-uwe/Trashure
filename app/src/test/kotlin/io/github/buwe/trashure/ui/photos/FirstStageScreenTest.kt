@@ -22,6 +22,7 @@ import io.github.buwe.trashure.photos.STAGE_FROM
 import io.github.buwe.trashure.photos.STAGE_SIZE
 import io.github.buwe.trashure.photos.SavedGoal
 import io.github.buwe.trashure.photos.Sorting
+import io.github.buwe.trashure.photos.noPlaces
 import io.github.buwe.trashure.photos.photo
 import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
@@ -62,7 +63,15 @@ class FirstStageScreenTest {
                 goals = goals.map { SavedGoal(it) },
             )
         val trash = RecordingPhotoTrash()
-        viewModel = PhotoAccessViewModel({ library }, NeverAskedStore(), Dispatchers.Unconfined, sortingStore, trash)
+        viewModel =
+            PhotoAccessViewModel(
+                { library },
+                NeverAskedStore(),
+                Dispatchers.Unconfined,
+                sortingStore,
+                trash,
+                noPlaces(),
+            )
         viewModel.refresh(granted = true, rationale = false)
         rule.setContent { PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = NoThumbnails) }
         rule.waitForIdle()

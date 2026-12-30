@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GoalPlaceTest {
-    // Ids 0..5: Köln, Bonn (same province), outside the cities of that province, Aqaba, no place, not read yet.
+    // Ids 0..6: Köln, Bonn (same province), outside its cities, Aqaba, no place, not read yet, at sea.
     private val library =
         listOf(
             Place(DE, NRW, KOELN),
@@ -26,6 +26,7 @@ class GoalPlaceTest {
             Place(JO, AQABA_PROVINCE, AQABA),
             Place.NONE,
             null,
+            Place.AT_SEA,
         ).mapIndexed { id, place -> photo(id).copy(place = place) }
 
     private fun ids(goal: Goal) = library.indices.filter { id -> goal.matches(library[id]) }
@@ -37,6 +38,13 @@ class GoalPlaceTest {
         assertEquals(listOf(0), ids(Goal(place = PlaceKey.City(KOELN))))
         assertEquals(listOf(3), ids(Goal(place = PlaceKey.Country(JO))))
         assertEquals(emptyList<Int>(), ids(Goal(place = PlaceKey.Province("JOR-1"))))
+    }
+
+    // PR 14, item 1: "Auf See" and "Ohne Ortsangabe" are never mixed up, and no country takes either.
+    @Test
+    fun theSeaAndNoLocationAreEachTheirOwnPlace() {
+        assertEquals(listOf(6), ids(Goal(place = PlaceKey.AtSea)))
+        assertEquals(listOf(4), ids(Goal(place = PlaceKey.NoLocation)))
     }
 
     @Test

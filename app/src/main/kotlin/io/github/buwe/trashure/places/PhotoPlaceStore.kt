@@ -9,12 +9,12 @@ import java.io.IOException
 
 /**
  * Keeps the [Place] of every photo already read in one private file of the app, apart from the sorting: places can
- * be read again at any time, so this file has a [VERSION] of its own, and one that is missing, damaged or of
- * another version reads as nothing known. [AtomicFile] replaces it as a whole, so an app ended while writing
- * leaves the last state.
+ * be read again at any time, so one that is missing or damaged reads as nothing known. [AtomicFile] replaces it as
+ * a whole, so an app ended while writing leaves the last state.
  *
- * Format: the first line is [VERSION] and, after a tab, the number of photos; then one line per photo,
- * "uri country province city" separated by tabs, each empty if unknown. MediaStore URIs hold no tab or line break.
+ * Format: the first line is the number of photos; then one line per photo,
+ * "uri country province city sea" separated by tabs, each empty if unknown, sea [AT_SEA] for [Place.atSea].
+ * MediaStore URIs hold no tab or line break.
  */
 class PhotoPlaceStore(
     file: File,
@@ -28,7 +28,7 @@ class PhotoPlaceStore(
             // No file yet, or one that cannot be read: nothing read yet.
             emptyMap()
         } catch (_: IllegalArgumentException) {
-            // Damaged, cut off or of another version: not guessed at, nothing read yet.
+            // Damaged or cut off: not guessed at, nothing read yet.
             emptyMap()
         }
 
@@ -46,30 +46,33 @@ class PhotoPlaceStore(
     }
 
     companion object {
-        const val VERSION = "1"
         private const val SEPARATOR = "\t"
-        private const val FIELDS = 4
+        private const val FIELDS = 5
         private const val CITY_FIELD = 3
+        private const val SEA_FIELD = 4
+        private const val AT_SEA = "1"
 
         private fun format(places: Map<Uri, Place>): String =
             (
-                listOf(listOf(VERSION, places.size).joinToString(SEPARATOR)) +
+                listOf(places.size.toString()) +
                     places.map { (uri, place) ->
-                        listOf(uri, place.country.orEmpty(), place.province.orEmpty(), place.city ?: "")
+                        val sea = if (place.atSea) AT_SEA else ""
+                        listOf(uri, place.country.orEmpty(), place.province.orEmpty(), place.city ?: "", sea)
                             .joinToString(SEPARATOR)
                     }
             ).joinToString("\n")
 
-        /** The places in [lines]; throws [IllegalArgumentException] unless they are a whole file of this [VERSION]. */
+        /** The places in [lines]; throws [IllegalArgumentException] unless they are a whole file of this format. */
         private fun parse(lines: List<String>): Map<Uri, Place> {
             // The header names the number of lines after it, so a file cut off at a line break is told apart too.
-            require(lines.first() == listOf(VERSION, lines.size - 1).joinToString(SEPARATOR)) { "Not a whole file" }
+            require(lines.first() == (lines.size - 1).toString()) { "Not a whole file" }
             return lines.drop(1).associate { line ->
                 val fields = line.split(SEPARATOR)
                 require(fields.size == FIELDS) { "Not a place" }
                 val (uri, country, province) = fields
                 val city = fields[CITY_FIELD].unknownIfEmpty()?.toLong()
-                uri.toUri() to Place(country.unknownIfEmpty(), province.unknownIfEmpty(), city)
+                val atSea = fields[SEA_FIELD] == AT_SEA
+                uri.toUri() to Place(country.unknownIfEmpty(), province.unknownIfEmpty(), city, atSea)
             }
         }
 

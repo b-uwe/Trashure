@@ -38,14 +38,23 @@ class MessageHint(
     val tag: String? = null,
 )
 
-/** A message card: [title], [text], an optional [hint], and [buttons], the first the main one, the others quieter. */
+/** The test tags of a [MessageCard]'s [title] and [text], each optional. */
+internal data class CardTags(
+    val title: String? = null,
+    val text: String? = null,
+)
+
+/**
+ * A message card: [title], [text], an optional [hint], and [buttons], the first the main one, the others quieter;
+ * [tags] for tests.
+ */
 @Composable
 internal fun MessageCard(
     title: String,
     text: String,
     hint: MessageHint?,
     buttons: List<MessageButton>,
-    textTag: String? = null,
+    tags: CardTags,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -65,13 +74,16 @@ internal fun MessageCard(
                 text = title,
                 style = MaterialTheme.typography.headlineSmall,
                 textAlign = TextAlign.Center,
-                modifier = Modifier.semantics { heading() },
+                modifier =
+                    Modifier
+                        .semantics { heading() }
+                        .then(if (tags.title == null) Modifier else Modifier.testTag(tags.title)),
             )
             Text(
                 text = text,
                 style = MaterialTheme.typography.bodyLarge,
                 textAlign = TextAlign.Center,
-                modifier = if (textTag == null) Modifier else Modifier.testTag(textTag),
+                modifier = if (tags.text == null) Modifier else Modifier.testTag(tags.text),
             )
             hint?.let {
                 Text(

@@ -50,6 +50,7 @@ import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.ThumbnailLoader
+import io.github.buwe.trashure.photos.noPlaces
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
@@ -89,7 +90,14 @@ class FirstRoundTest {
     ) {
         val library = photos(count)
         viewModel =
-            PhotoAccessViewModel({ library }, NoStore(), Dispatchers.Unconfined, sortingStore, RecordingPhotoTrash())
+            PhotoAccessViewModel(
+                { library },
+                NoStore(),
+                Dispatchers.Unconfined,
+                sortingStore,
+                RecordingPhotoTrash(),
+                noPlaces(),
+            )
         viewModel.refresh(granted = true, rationale = false)
         rule.setContent {
             val density = LocalDensity.current

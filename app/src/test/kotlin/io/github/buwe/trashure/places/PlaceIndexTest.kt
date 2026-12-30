@@ -38,13 +38,13 @@ class PlaceIndexTest {
         assertEquals(aa1(CITY), index.placeAt(LonLat(0.2, 0.21)))
         assertEquals(Place("AA", "AA-2", null), index.placeAt(LonLat(0.5, 0.5)))
         assertEquals(aa1(), index.placeAt(LonLat(3.5, 0.5)))
-        assertEquals(Place.NONE, index.placeAt(LonLat(6.0, 6.0)))
+        assertEquals(Place.AT_SEA, index.placeAt(LonLat(6.0, 6.0)))
     }
 
     @Test
     fun offTheCoastAPhotoKeepsTheProvinceUpToThreeKilometres() {
         assertEquals(aa1(), index.placeAt(LonLat(0.5, -2.9 * KM)))
-        assertEquals(Place.NONE, index.placeAt(LonLat(0.5, -3.1 * KM)))
+        assertEquals(Place.AT_SEA, index.placeAt(LonLat(0.5, -3.1 * KM)))
     }
 
     // Kilometres, not degrees: at 60.5° north a degree of longitude is half as long as at the equator.
@@ -53,7 +53,7 @@ class PlaceIndexTest {
         val eastKm = KM / cos(Math.toRadians(NORTH + 0.5))
 
         assertEquals(Place("CC", "CC-1", null), index.placeAt(LonLat(11.0 + 2.9 * eastKm, NORTH + 0.5)))
-        assertEquals(Place.NONE, index.placeAt(LonLat(11.0 + 3.1 * eastKm, NORTH + 0.5)))
+        assertEquals(Place.AT_SEA, index.placeAt(LonLat(11.0 + 3.1 * eastKm, NORTH + 0.5)))
     }
 
     @Test
