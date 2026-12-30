@@ -1,6 +1,7 @@
 package io.github.buwe.trashure.photos
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.buwe.trashure.places.PlaceKey
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Rule
@@ -99,6 +100,12 @@ class FileSortingStoreTest {
                 Goal(setOf(ODD_FOLDER), YEARS),
                 Goal(setOf(UNNAMED_FOLDER)),
                 Goal(setOf(UNNAMED_FOLDER), YEARS),
+                // PR 14, item 1: Wo, at every level, alone and together with Was and Wann.
+                Goal(place = PlaceKey.Country("DE")),
+                Goal(setOf(ODD_FOLDER), YEARS, place = PlaceKey.Province("DEU-1572")),
+                Goal(place = PlaceKey.City(2_886_242L)),
+                Goal(place = PlaceKey.AtSea),
+                Goal(place = PlaceKey.NoLocation),
             )
         goals.forEach { goal ->
             val saved =

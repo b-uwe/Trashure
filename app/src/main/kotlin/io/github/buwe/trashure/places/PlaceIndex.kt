@@ -10,7 +10,7 @@ import kotlin.math.hypot
  * The place lists of the app (assets/places) in memory: tells the [Place] of a point. A point inside a province's
  * border gets that province and its country; one outside every border gets the province of the nearest border up
  * to [COAST_KM] away. Its city is the nearest one of that province up to [CITY_KM] away, else none ("Außerhalb der
- * Städte"). Any other point is [Place.NONE]. Distances are kilometres on the spot, so they hold far north as well.
+ * Städte"). Any other point is [Place.AT_SEA]. Distances are kilometres on the spot, so they hold far north as well.
  */
 class PlaceIndex private constructor(
     private val provinces: List<Province>,
@@ -20,7 +20,7 @@ class PlaceIndex private constructor(
         val province =
             provinces.firstOrNull { it.box.reaches(point, 0.0) && it.rings.holds(point) }
                 ?: nearestCoast(point)
-                ?: return Place.NONE
+                ?: return Place.AT_SEA
         return Place(province.country, province.code, nearestCity(province.code, point))
     }
 

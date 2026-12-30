@@ -27,13 +27,14 @@ class PhotoPlaceStoreTest {
     /** A fresh store on the same file, as after a restart. */
     private fun store() = PhotoPlaceStore(file)
 
-    // Every level, "Außerhalb der Städte" and no location at all, for a library of many photos.
+    // Every level, "Außerhalb der Städte", at sea and no location at all, for a library of many photos.
     private val places =
         List(MANY) { id ->
             uri(id) to
-                when (id % 3) {
+                when (id % 4) {
                     0 -> Place("DE", "DEU-1572", 2_886_242L + id)
                     1 -> Place("JO", "JOR-849", null)
+                    2 -> Place.AT_SEA
                     else -> Place.NONE
                 }
         }.toMap()

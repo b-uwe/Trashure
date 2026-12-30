@@ -3,6 +3,7 @@ package io.github.buwe.trashure.photos
 import android.net.Uri
 import android.util.AtomicFile
 import androidx.core.net.toUri
+import io.github.buwe.trashure.places.PlaceKey
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -13,7 +14,8 @@ import java.io.IOException
  *
  * Format: the first line is [VERSION] and, after a tab, [Sorting.chosen]. Each goal follows in its order as a
  * [GOAL] line: after a tab the name of its [GoalSize], then its years joined by
- * [LIST_SEPARATOR], empty for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
+ * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its place, empty for "Egal", then one field
+ * per folder, none for "Alle", each name percent-encoded so
  * any name, even an empty one, keeps its tabs and line breaks; below it one "[GOAL_DONE] uri" line per photo
  * counted for it. The goal of the last round, if any, follows as a line of the same form led by [ROUND_GOAL]. A
  * [ROUND] line ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any,
@@ -76,11 +78,12 @@ class FileSortingStore(
 
     private companion object {
         /** A file of another version is not guessed at: it counts as nothing sorted. */
-        const val VERSION = "5"
+        const val VERSION = "6"
         const val HEAD_FIELDS = 2
         const val GOAL = "goal"
         const val LIST_SEPARATOR = ","
-        const val GOAL_MIN_FIELDS = 3
+        const val GOAL_MIN_FIELDS = 4
+        const val GOAL_PLACE_FIELD = 3
         const val GOAL_DONE_FIELDS = 2
         const val ROUND_GOAL = "round-goal"
         const val ROUND = "round"
@@ -141,7 +144,8 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal, led by [kind]. */
         fun Goal.toLine(kind: String = GOAL): String =
-            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR)) + folders.map(Uri::encode))
+            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR), place?.text.orEmpty()) +
+                folders.map(Uri::encode))
                 .joinToString(SEPARATOR)
 
         /** A photo of the round: its [record], then its year and folder, so a goal still knows it after a restart. */
@@ -246,6 +250,7 @@ class FileSortingStore(
                 folders = drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
                 years = years.mapTo(LinkedHashSet(), String::toInt),
                 size = GoalSize.valueOf(this[1]),
+                place = this[GOAL_PLACE_FIELD].ifEmpty { null }?.let(PlaceKey::of),
             )
         }
 

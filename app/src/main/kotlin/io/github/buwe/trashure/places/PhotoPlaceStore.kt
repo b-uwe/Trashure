@@ -14,7 +14,8 @@ import java.io.IOException
  * leaves the last state.
  *
  * Format: the first line is [VERSION] and, after a tab, the number of photos; then one line per photo,
- * "uri country province city" separated by tabs, each empty if unknown. MediaStore URIs hold no tab or line break.
+ * "uri country province city sea" separated by tabs, each empty if unknown, sea [AT_SEA] for [Place.atSea].
+ * MediaStore URIs hold no tab or line break.
  */
 class PhotoPlaceStore(
     file: File,
@@ -46,16 +47,19 @@ class PhotoPlaceStore(
     }
 
     companion object {
-        const val VERSION = "1"
+        const val VERSION = "2"
         private const val SEPARATOR = "\t"
-        private const val FIELDS = 4
+        private const val FIELDS = 5
         private const val CITY_FIELD = 3
+        private const val SEA_FIELD = 4
+        private const val AT_SEA = "1"
 
         private fun format(places: Map<Uri, Place>): String =
             (
                 listOf(listOf(VERSION, places.size).joinToString(SEPARATOR)) +
                     places.map { (uri, place) ->
-                        listOf(uri, place.country.orEmpty(), place.province.orEmpty(), place.city ?: "")
+                        val sea = if (place.atSea) AT_SEA else ""
+                        listOf(uri, place.country.orEmpty(), place.province.orEmpty(), place.city ?: "", sea)
                             .joinToString(SEPARATOR)
                     }
             ).joinToString("\n")
@@ -69,7 +73,8 @@ class PhotoPlaceStore(
                 require(fields.size == FIELDS) { "Not a place" }
                 val (uri, country, province) = fields
                 val city = fields[CITY_FIELD].unknownIfEmpty()?.toLong()
-                uri.toUri() to Place(country.unknownIfEmpty(), province.unknownIfEmpty(), city)
+                val atSea = fields[SEA_FIELD] == AT_SEA
+                uri.toUri() to Place(country.unknownIfEmpty(), province.unknownIfEmpty(), city, atSea)
             }
         }
 
