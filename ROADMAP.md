@@ -17,6 +17,16 @@ Every milestone ends in a state the user can actually use.
 4. **Trash review** (screen 3): list of Trash photos, restore single photos.
 5. **Move to trash** (screen 3): confirm button ("N photos to trash"), then `MediaStore.createTrashRequest` (system dialog). Photos stay restorable for 30 days. Treasure photos never end up in the request.
 
+## Next (order set by Uwe, 2026-12-30)
+
+1. **Goals by place** (PR 13): pick a country as a goal. Requirement list: PR 13 page.
+2. **Goals by place, continued** (PR 14): seas, province/state and city.
+3. **The real photo on the sorting card, with zoom**: the user decides about deleting on this card, so it must show the photo itself.
+   - **Bug to fix**: the card asks Android for a preview (`ContentResolver.loadThumbnail`). For older camera photos Android returns the tiny thumbnail embedded in the file (120 × 160 px), blown up to full width. A sharp photo then looks unusable, and good photos were rated Trash because of it (found by Uwe on his phone, 2026-12-30).
+   - **Check case**: `DSCI0061.JPG` (2304 × 3072 px, embedded thumbnail 120 × 160 px) must look sharp on the card.
+   - **Zoom**: pinch with two fingers to look closer before deciding.
+   - Acceptance by UX includes real camera photos with an embedded thumbnail, not only generated test images.
+
 ## Later
 
 - Progress and resume
