@@ -1,11 +1,11 @@
+/*
+ * The place lists' writer: run by the generator in buildSrc, which compiles this folder, and by the app's unit tests,
+ * which write their lists with it. Never part of the app itself.
+ */
+package io.github.buwe.trashure.places
+
 import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
-
-/** A point in degrees. */
-data class LonLat(
-    val lon: Double,
-    val lat: Double,
-)
 
 /** A city as the generator reads it from the GeoNames dump; [id] is the GeoNames id. */
 data class SourceCity(
@@ -36,7 +36,7 @@ data class SourceProvince(
  * point before, all as zigzag varints.
  */
 object PlaceAssets {
-    /** Format of both lists; the app refuses any other. */
+    /** Format of both lists, written first; the app's reader ships in the same APK and does not check it. */
     const val FORMAT = 1
 
     /** Thousandths of a degree per degree. */

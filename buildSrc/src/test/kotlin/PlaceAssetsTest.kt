@@ -1,3 +1,7 @@
+import io.github.buwe.trashure.places.LonLat
+import io.github.buwe.trashure.places.PlaceAssets
+import io.github.buwe.trashure.places.SourceCity
+import io.github.buwe.trashure.places.SourceProvince
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test

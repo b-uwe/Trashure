@@ -1,0 +1,71 @@
+package io.github.buwe.trashure.places
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import io.github.buwe.trashure.photos.Goal
+import io.github.buwe.trashure.photos.GoalSize
+import io.github.buwe.trashure.photos.photo
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Promises of PR 13, 1a: a goal "Wo" takes the photos taken there, at the level chosen: a country takes all of
+ * its provinces and cities, "Außerhalb der Städte" included; a province all of its cities. A photo whose place is
+ * not read yet, or that has none, fits no place goal; it still fits every goal without a place.
+ *
+ * Robolectric only provides android.net.Uri here.
+ */
+@RunWith(AndroidJUnit4::class)
+class GoalPlaceTest {
+    // Ids 0..5: Köln, Bonn (same province), outside the cities of that province, Aqaba, no place, not read yet.
+    private val library =
+        listOf(
+            Place(DE, NRW, KOELN),
+            Place(DE, NRW, BONN),
+            Place(DE, NRW, null),
+            Place(JO, AQABA_PROVINCE, AQABA),
+            Place.NONE,
+            null,
+        ).mapIndexed { id, place -> photo(id).copy(place = place) }
+
+    private fun ids(goal: Goal) = library.indices.filter { id -> goal.matches(library[id]) }
+
+    @Test
+    fun aPlaceTakesThePhotosTakenThereAtTheLevelChosen() {
+        assertEquals(listOf(0, 1, 2), ids(Goal(place = PlaceKey.Country(DE))))
+        assertEquals(listOf(0, 1, 2), ids(Goal(place = PlaceKey.Province(NRW))))
+        assertEquals(listOf(0), ids(Goal(place = PlaceKey.City(KOELN))))
+        assertEquals(listOf(3), ids(Goal(place = PlaceKey.Country(JO))))
+        assertEquals(emptyList<Int>(), ids(Goal(place = PlaceKey.Province("JOR-1"))))
+    }
+
+    @Test
+    fun withoutAPlaceEveryPhotoFitsTheReadAndTheUnreadAlike() {
+        assertEquals(library.indices.toList(), ids(Goal()))
+    }
+
+    // Wo narrows Was, Wann and the size like they narrow each other.
+    @Test
+    fun aPlaceNarrowsFoldersYearsAndSize() {
+        val inKoeln = photo(0).copy(place = Place(DE, NRW, KOELN), folder = CAMERA, year = YEAR)
+        val goal = Goal(setOf(CAMERA), setOf(YEAR), GoalSize.ANY, PlaceKey.City(KOELN))
+
+        assertEquals(true, goal.matches(inKoeln))
+        assertEquals(false, goal.matches(inKoeln.copy(folder = "WhatsApp")))
+        assertEquals(false, goal.matches(inKoeln.copy(year = YEAR - 1)))
+        assertEquals(false, goal.copy(size = GoalSize.FROM_10_MB).matches(inKoeln))
+        assertEquals(false, goal.matches(inKoeln.copy(place = Place(DE, NRW, BONN))))
+    }
+
+    private companion object {
+        const val DE = "DE"
+        const val JO = "JO"
+        const val NRW = "DEU-1572"
+        const val AQABA_PROVINCE = "JOR-849"
+        const val KOELN = 2_886_242L
+        const val BONN = 2_946_447L
+        const val AQABA = 250_774L
+        const val CAMERA = "Camera"
+        const val YEAR = 2024
+    }
+}

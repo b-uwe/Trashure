@@ -6,6 +6,12 @@ plugins {
     alias(libs.plugins.ktlint)
 }
 
+// Pure geometry shared with the place generator in buildSrc, which compiles the folder as well.
+val geometrySources = "src/geometry/kotlin"
+
+// The place lists' writer: the generator's in buildSrc, here only for the unit tests to write their lists with.
+val placeListSources = "src/placeLists/kotlin"
+
 android {
     namespace = "io.github.buwe.trashure"
     // Compose 1.13 (BOM 2026.12) requires API 37.1 to compile against.
@@ -48,6 +54,15 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
 
+    sourceSets
+        .getByName("main")
+        .kotlin.directories
+        .add(geometrySources)
+    sourceSets
+        .getByName("test")
+        .kotlin.directories
+        .add(placeListSources)
+
     lint {
         lintConfig = file("lint.xml")
         warningsAsErrors = true
@@ -85,9 +100,17 @@ ktlint {
     version.set(libs.versions.ktlint)
 }
 
+// ktlint takes an Android source set's folders when the set is created, before the shared ones above are added.
+mapOf("MainSourceSet" to geometrySources, "TestSourceSet" to placeListSources).forEach { (set, folder) ->
+    tasks.withType<org.jlleitschuh.gradle.ktlint.tasks.BaseKtLintCheckTask>().configureEach {
+        if (name.endsWith("Over$set")) source(folder)
+    }
+}
+
 detekt {
     config.setFrom(rootProject.file("config/detekt/detekt.yml"))
     buildUponDefaultConfig = true
+    source.from(geometrySources, placeListSources)
 }
 
 // Shared by the total report and the debug variant: variant filters replace the global ones.

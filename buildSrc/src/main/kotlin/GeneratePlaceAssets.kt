@@ -1,4 +1,8 @@
 import groovy.json.JsonSlurper
+import io.github.buwe.trashure.places.LonLat
+import io.github.buwe.trashure.places.PlaceAssets
+import io.github.buwe.trashure.places.SourceCity
+import io.github.buwe.trashure.places.SourceProvince
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -87,8 +91,9 @@ abstract class GeneratePlaceAssets : DefaultTask() {
 
     private fun readCities(file: File): List<SourceCity> =
         ZipFile(file).use { zip ->
-            zip.getInputStream(zip.getEntry(CITIES_ENTRY)).bufferedReader().readLines().map { line ->
+            zip.getInputStream(zip.getEntry(CITIES_ENTRY)).bufferedReader().readLines().mapNotNull { line ->
                 val column = line.split('\t')
+                if (column[CITY_FEATURE] == DISTRICT) return@mapNotNull null
                 SourceCity(
                     id = column[CITY_ID].toLong(),
                     name = column[CITY_NAME],
@@ -141,7 +146,11 @@ abstract class GeneratePlaceAssets : DefaultTask() {
         const val CITY_NAME = 1
         const val CITY_LAT = 4
         const val CITY_LON = 5
+        const val CITY_FEATURE = 7
         const val CITY_COUNTRY = 8
+
+        /** GeoNames' feature code for a district of a city: its photos belong to the whole city (UX decision). */
+        const val DISTRICT = "PPLX"
         const val CITY_ADMIN1 = 10
 
         /** German name first; empty for a few small unnamed parts, which the app shows by their country. */
