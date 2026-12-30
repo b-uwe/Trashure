@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -90,16 +91,21 @@ class ExifPhotoLocationsTest {
         assertNull(locate())
     }
 
-    // Without access to the photo Android throws SecurityException; without ACCESS_MEDIA_LOCATION MediaProvider
-    // turns the original down with UnsupportedOperationException.
+    // Without access to the photo Android throws SecurityException: that photo has no position.
     @Test
     fun aPhotoTheAppMayNotReadHasNoPosition() {
-        val refusals = listOf(SecurityException("READ_MEDIA_IMAGES"), UnsupportedOperationException("No location"))
-        for (refusal in refusals) {
-            serve { throw refusal }
+        serve { throw SecurityException("READ_MEDIA_IMAGES") }
 
-            assertNull(refusal.toString(), locate())
-        }
+        assertNull(locate())
+    }
+
+    // PR 14, item 1-ii: without ACCESS_MEDIA_LOCATION MediaProvider turns the original down with
+    // UnsupportedOperationException. That is no photo "Ohne Ortsangabe" but no location for any photo at all.
+    @Test
+    fun withoutTheLocationPermissionNoPhotoIsTakenForOneWithoutPosition() {
+        serve { throw UnsupportedOperationException("No location") }
+
+        assertThrows(LocationRefused::class.java) { locate() }
     }
 
     // Broken while read, or gone before it could be opened (the resolver hands out no stream).

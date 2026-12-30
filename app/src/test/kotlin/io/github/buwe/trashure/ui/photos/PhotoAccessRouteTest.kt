@@ -38,6 +38,7 @@ import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PhotoLibraryUnavailableException
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.ThumbnailLoader
+import io.github.buwe.trashure.photos.noPlaces
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
@@ -70,6 +71,7 @@ class PhotoAccessRouteTest {
             Dispatchers.Unconfined,
             MemorySortingStore(),
             RecordingPhotoTrash(),
+            noPlaces(),
         )
     private var resets = 0
 
@@ -240,11 +242,12 @@ class PhotoAccessRouteTest {
 }
 
 /** Records launches instead of showing the system dialog; [answer] delivers the result. */
-private class FakeRegistry :
+internal class FakeRegistry :
     ActivityResultRegistry(),
     ActivityResultRegistryOwner {
     val launches = mutableListOf<List<Any?>>()
     private var lastRequestCode = 0
+    private var lastSingle = false
 
     override val activityResultRegistry: ActivityResultRegistry get() = this
 
@@ -255,12 +258,13 @@ private class FakeRegistry :
         options: ActivityOptionsCompat?,
     ) {
         lastRequestCode = requestCode
-        launches.add((input as Array<*>).toList())
+        lastSingle = input !is Array<*>
+        launches.add((input as? Array<*>)?.toList() ?: listOf(input))
     }
 
-    // The route reads the real permission state, so the map content does not matter.
-    fun answer() {
-        dispatchResult(lastRequestCode, emptyMap<String, Boolean>())
+    // The route reads the real permission state; one permission alone is answered with [granted].
+    fun answer(granted: Boolean = false) {
+        dispatchResult(lastRequestCode, if (lastSingle) granted else emptyMap<String, Boolean>())
     }
 }
 

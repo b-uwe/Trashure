@@ -12,7 +12,7 @@ import org.junit.runner.RunWith
  * it is not in; a photo off the coast keeps the nearer country; districts belong to their city; overseas
  * regions and Northern Cyprus are not lost. Points are those of the GeoNames cities, unless named otherwise.
  *
- * Robolectric provides the app's assets.
+ * Robolectric provides the app's assets, loaded as the app loads them.
  */
 @RunWith(AndroidJUnit4::class)
 class RealPlaceListTest {
@@ -65,11 +65,6 @@ class RealPlaceListTest {
             )
 
         /** Read once: the lists are large and never change. */
-        val index by lazy {
-            val assets = ApplicationProvider.getApplicationContext<Context>().assets
-            assets.open("places/provinces.bin").use { provinces ->
-                assets.open("places/cities.bin").use { cities -> PlaceIndex.load(provinces, cities) }
-            }
-        }
+        val index by lazy { ApplicationProvider.getApplicationContext<Context>().assets.placeIndex() }
     }
 }

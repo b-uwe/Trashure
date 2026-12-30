@@ -16,9 +16,14 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class PermissionGuardTest {
     @Test
-    fun requestsOnlyImageReadAccess() {
+    fun requestsOnlyImageReadAccessAndWhereThePhotosWereTaken() {
         assertEquals(
-            setOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED),
+            setOf(
+                Manifest.permission.READ_MEDIA_IMAGES,
+                Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED,
+                // PR 14, requirement 2: the places of "Wo?" come from the photos' own position.
+                Manifest.permission.ACCESS_MEDIA_LOCATION,
+            ),
             requestedPermissions(),
         )
     }

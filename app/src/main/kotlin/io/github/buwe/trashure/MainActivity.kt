@@ -19,6 +19,10 @@ import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.SharedPreferencesAskedStore
 import io.github.buwe.trashure.photos.hasPhotoAccess
 import io.github.buwe.trashure.photos.showsPhotoRationale
+import io.github.buwe.trashure.places.ExifPhotoLocations
+import io.github.buwe.trashure.places.PhotoPlaceStore
+import io.github.buwe.trashure.places.placeIndex
+import io.github.buwe.trashure.places.PlaceReader
 import io.github.buwe.trashure.ui.photos.PhotoAccessRoute
 import io.github.buwe.trashure.ui.theme.TrashureTheme
 import kotlinx.coroutines.Dispatchers
@@ -35,6 +39,13 @@ class MainActivity : ComponentActivity() {
                     ioDispatcher = Dispatchers.IO,
                     sortingStore = FileSortingStore(application.filesDir.resolve(SORTING_FILE)),
                     photoTrash = MediaStorePhotoTrash(application.contentResolver),
+                    placeReader =
+                        PlaceReader(
+                            locations = ExifPhotoLocations(application.contentResolver, Dispatchers.IO),
+                            store = PhotoPlaceStore(application.filesDir.resolve(PLACES_FILE)),
+                            lists = application.assets::placeIndex,
+                            dispatcher = Dispatchers.IO,
+                        ),
                 )
             }
         }
@@ -65,5 +76,6 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val PREFERENCES = "photo_access"
         const val SORTING_FILE = "sorting"
+        const val PLACES_FILE = "places"
     }
 }

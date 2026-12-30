@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.GoalProgress
@@ -63,6 +64,7 @@ import io.github.buwe.trashure.photos.SavedGoal
 import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.nextRound
+import kotlinx.coroutines.flow.StateFlow
 
 /** Test tag of "Runde fortsetzen" on the start screen of a paused round. */
 const val RESUME_TAG = "resume"
@@ -77,6 +79,17 @@ const val ROUND_PHOTO_TAG = "round_photo"
 const val ROUND_GOAL_TAG = "round_goal"
 
 /**
+ * "Wo?": [choice] what it shows; [ask] lets Android ask for the location in photos (on every tap of
+ * "Ort wählen …"), [retry] reads again after [PlaceChoice.Failed], [leave] goes back to "Neues Ziel".
+ */
+class PlaceActions(
+    val choice: StateFlow<PlaceChoice>,
+    val ask: () -> Unit,
+    val retry: () -> Unit,
+    val leave: () -> Unit,
+)
+
+/**
  * What the buttons do: every step inside the round, at its end asking Android to bin the Trash, and on the start
  * screen saving or removing the goal.
  */
@@ -84,6 +97,7 @@ class RoundActions(
     val steps: RoundSteps,
     val trash: () -> Unit,
     val goals: GoalSteps,
+    val places: PlaceActions,
 )
 
 /**
@@ -150,7 +164,7 @@ fun FirstRound(
     val onNewGoal = { newGoal = true }
     when {
         round == null && newGoal -> {
-            NewGoalScreen(photos, progress.decided, actions.goals, onSave = {
+            NewGoalScreen(photos, progress.decided, actions, onSave = {
                 actions.goals.save(it)
                 newGoal = false
             }, onBack = { newGoal = false })
@@ -233,7 +247,7 @@ private fun StartScreen(
                     startButton(roundSize, trash, large, onStart),
                     stageButton(large, actions.steps::startStage),
                 ),
-            textTag = GOAL_FINISHED_TAG.takeIf { cheer != null },
+            tags = CardTags(text = GOAL_FINISHED_TAG.takeIf { cheer != null }),
         )
     }
 }
@@ -267,6 +281,7 @@ private fun PausedScreen(
             hint = null,
             buttons =
                 listOf(MessageButton(stringResource(R.string.paused_resume), actions.steps::startRound, RESUME_TAG)),
+            tags = CardTags(),
         )
     }
 }

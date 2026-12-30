@@ -14,3 +14,6 @@ fun Context.hasPhotoAccess(): Boolean =
     photoPermissions().any { checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
 
 fun Activity.showsPhotoRationale(): Boolean = shouldShowRequestPermissionRationale(photoPermissions().first())
+
+/** The location in photos, asked for only when "Ort wählen …" is tapped. */
+fun locationPermission(): String = Manifest.permission.ACCESS_MEDIA_LOCATION

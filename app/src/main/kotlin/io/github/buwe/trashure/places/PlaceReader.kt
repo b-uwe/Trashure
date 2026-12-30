@@ -34,16 +34,22 @@ class PlaceReader(
 
     /**
      * Reads the photos of [uris] not known yet: [PlaceProgress.Reading] "done von total" of those after each
-     * [BATCH], then [PlaceProgress.Read] with the places of every one of [uris], or [PlaceProgress.Failed] if the
-     * place lists cannot be read.
+     * [BATCH], from 0, then [PlaceProgress.Read] with the places of every one of [uris]; or [PlaceProgress.Failed] if
+     * the place lists cannot be read, [PlaceProgress.Refused] if the app may not read locations.
      */
     fun read(uris: List<Uri>): Flow<PlaceProgress> =
         flow {
             val missing = withKnown { places -> uris.filterNot(places::containsKey) }
             var done = 0
+            if (missing.isNotEmpty()) emit(PlaceProgress.Reading(done, missing.size))
             for (batch in missing.chunked(BATCH)) {
                 val index = indexOrNull() ?: return@flow emit(PlaceProgress.Failed)
-                val read = batch.associateWith { uri -> placeOf(uri, index) }
+                val read =
+                    try {
+                        batch.associateWith { uri -> placeOf(uri, index) }
+                    } catch (_: LocationRefused) {
+                        return@flow emit(PlaceProgress.Refused)
+                    }
                 withKnown { places ->
                     places += read
                     saveQuietly(places)
@@ -108,4 +114,7 @@ sealed interface PlaceProgress {
     ) : PlaceProgress
 
     data object Failed : PlaceProgress
+
+    /** The app may no longer read locations: the places of the batch being read are dropped, earlier ones kept. */
+    data object Refused : PlaceProgress
 }

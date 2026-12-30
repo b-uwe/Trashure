@@ -46,7 +46,7 @@ class SavedSortingViewModelTest {
     }
 
     private fun viewModel() =
-        PhotoAccessViewModel({ library }, NeverAsked(), dispatcher, sortingStore, RecordingPhotoTrash())
+        PhotoAccessViewModel({ library }, NeverAsked(), dispatcher, sortingStore, RecordingPhotoTrash(), noPlaces())
 
     private fun roundRunning(): PhotoAccessViewModel {
         val vm = viewModel()

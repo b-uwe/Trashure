@@ -47,7 +47,8 @@ class PhotoAccessViewModelTest {
     /** Outlives every ViewModel, as the file on the device does: a new ViewModel on it is a restarted app. */
     private val sortingStore = MemorySortingStore()
 
-    private fun viewModel() = PhotoAccessViewModel(photos, store, dispatcher, sortingStore, RecordingPhotoTrash())
+    private fun viewModel() =
+        PhotoAccessViewModel(photos, store, dispatcher, sortingStore, RecordingPhotoTrash(), noPlaces())
 
     /** Taps [decision] for photo [id] and waits until it is saved and the next photo shows. */
     private fun PhotoAccessViewModel.decided(
@@ -151,6 +152,7 @@ class PhotoAccessViewModelTest {
                     dispatcher,
                     sortingStore,
                     RecordingPhotoTrash(),
+                    noPlaces(),
                 )
             backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.state.toList(seen) }
 
@@ -655,6 +657,7 @@ class PhotoAccessViewModelTest {
                 dispatcher,
                 sortingStore,
                 RecordingPhotoTrash(),
+                noPlaces(),
             )
         vm.refresh(granted = true, rationale = false)
         dispatcher.scheduler.advanceUntilIdle()

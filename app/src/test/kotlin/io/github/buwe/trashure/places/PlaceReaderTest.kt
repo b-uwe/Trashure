@@ -100,6 +100,11 @@ class PlaceReaderTest {
         val counted = second.filterIsInstance<PlaceProgress.Reading>()
         assertTrue(counted.all { it.total == NEW })
         assertEquals(NEW, counted.last().done)
+
+        // Every place known: no "N von M", no photo opened, only the places.
+        asked.clear()
+        assertEquals(listOf(PlaceProgress.Read(places(0 until MANY + NEW))), read(later, uris(0 until MANY + NEW)))
+        assertTrue(asked.isEmpty())
     }
 
     // Over many photos the count goes up and ends at all of them, never past.
@@ -150,6 +155,20 @@ class PlaceReaderTest {
         }
     }
 
+    // PR 14, item 1-ii: without the location permission no photo is taken for "Ohne Ortsangabe": the batches read
+    // before stay, the one under way is dropped, and the next reading with the permission reads all the rest.
+    @Test
+    fun withoutTheLocationPermissionNoPhotoIsSavedWithoutAPlace() {
+        val refused = PhotoLocations { uri -> if (uri.id() >= REFUSED_FROM) throw LocationRefused() else at(uri.id()) }
+        val reader = reader(refused)
+
+        assertEquals(PlaceProgress.Refused, read(reader, uris(0 until MANY)).last())
+        assertEquals(places(0 until PlaceReader.BATCH), runBlocking { reader.known() })
+
+        read(reader(), uris(0 until MANY))
+        assertEquals(uris(PlaceReader.BATCH until MANY), asked.map { it.first })
+    }
+
     @Test
     fun placeListsThatCannotBeReadEndInFailed() {
         for (broken in listOf(IOException("asset"), IllegalArgumentException("damaged"))) {
@@ -177,6 +196,7 @@ class PlaceReaderTest {
         const val SAVED = PlaceReader.BATCH * 2
         const val DIES_AT = SAVED + 20
         const val SEA = 50.0
+        const val REFUSED_FROM = PlaceReader.BATCH + 20
 
         // Coroutine debug mode (on under -ea) adds " @coroutine#N" to the thread's name.
         fun thread() = Thread.currentThread().name.substringBefore(" @")

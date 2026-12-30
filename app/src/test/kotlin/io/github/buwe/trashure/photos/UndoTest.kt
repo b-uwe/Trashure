@@ -49,7 +49,7 @@ class UndoTest {
 
     /** The app opened on the saved file, as after a restart. */
     private fun opened(): PhotoAccessViewModel {
-        val vm = PhotoAccessViewModel({ library }, UndoNeverAsked(), dispatcher, sortingStore, photoTrash)
+        val vm = PhotoAccessViewModel({ library }, UndoNeverAsked(), dispatcher, sortingStore, photoTrash, noPlaces())
         vm.refresh(granted = true, rationale = false)
         settle()
         return vm

@@ -6,7 +6,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,39 +17,39 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.GoalSize
-import io.github.buwe.trashure.photos.GoalSteps
 import io.github.buwe.trashure.photos.Photo
+import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.foldersByOpen
 import io.github.buwe.trashure.photos.yearRuns
 import io.github.buwe.trashure.photos.yearsByOpen
+import io.github.buwe.trashure.places.PlaceKey
 
 /** Test tag of "+ Neues Ziel" on the start screen. */
 const val NEW_GOAL_TAG = "new_goal"
+
+/** Test tag of the name of the goal being made. */
+const val GOAL_NAME_TAG = "goal_name"
 
 /** Test tag of the number of photos the goal being made still holds. */
 const val GOAL_COUNT_TAG = "goal_count"
@@ -104,8 +103,8 @@ fun yearOptionTag(year: Int?): String = if (year == null) "year_any" else "year:
 fun sizeOptionTag(size: GoalSize): String = "size:${size.name}"
 
 /**
- * The goal as the user sees it: its folders, its years as runs upward and its size, each given
- * ("Kamera · 2022–2023 · Größer als 10 MB"); without any of them "Alle Fotos".
+ * The goal as the user sees it: its folders, its years as runs upward, its place and its size, each given
+ * ("Kamera · 2022–2023 · Ägypten · Größer als 10 MB"); without any of them "Alle Fotos".
  */
 @Composable
 internal fun goalName(goal: Goal): String {
@@ -119,8 +118,9 @@ internal fun goalName(goal: Goal): String {
             else -> pluralStringResource(R.plurals.goal_more_folders, more, folders.first(), more)
         }
     val ofYears = yearsName(goal.years).takeIf { goal.years.isNotEmpty() }
+    val ofPlace = goal.place?.let { placeName(it) }
     val ofSize = goal.size.goalName?.let { stringResource(it) }
-    val parts = listOfNotNull(ofFolders, ofYears, ofSize)
+    val parts = listOfNotNull(ofFolders, ofYears, ofPlace, ofSize)
     return if (parts.isEmpty()) {
         stringResource(R.string.goal_any)
     } else {
@@ -144,16 +144,16 @@ internal fun yearsName(years: Set<Int>): String {
 }
 
 /**
- * "Neues Ziel": Was is answered by any folders on the phone or "Alle", Wann by any years or "Egal", Wie groß by
- * one [GoalSize]; the number of
- * photos still to decide follows every answer at once. A choice without any cannot be saved. [onSave] gets the
+ * "Neues Ziel": Was is answered by any folders on the phone or "Alle", Wann by any years or "Egal", Wo by one
+ * place out of "Wo?" or "Egal", Wie groß by one [GoalSize]; the number of photos still to decide follows
+ * every answer at once. A choice without any cannot be saved. [onSave] gets the
  * goal, back leaves without one.
  */
 @Composable
 internal fun NewGoalScreen(
     photos: List<Photo>,
     decided: Map<Uri, Decided>,
-    goals: GoalSteps,
+    actions: RoundActions,
     onSave: (Goal) -> Unit,
     onBack: () -> Unit,
 ) {
@@ -161,8 +161,16 @@ internal fun NewGoalScreen(
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var years by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     var size by rememberSaveable { mutableStateOf(GoalSize.ANY) }
-    val goal = Goal(chosen.toSet(), years.toSet(), size)
-    val count = remember(photos, decided, goal) { goals.count(goal) }
+    // A place as its text: rememberSaveable keeps strings across process death.
+    var place by rememberSaveable { mutableStateOf<String?>(null) }
+    val goal = Goal(chosen.toSet(), years.toSet(), size, place?.let(PlaceKey::of))
+    val choice by actions.places.choice.collectAsState()
+    // From Android's yes until it is left, "Wo?" stands in place of "Neues Ziel".
+    if (choice is PlaceChoice.Reading || choice == PlaceChoice.Ready || choice == PlaceChoice.Failed) {
+        PlacePicker(photos, decided, actions.places, place) { place = it }
+        return
+    }
+    val count = remember(photos, decided, goal) { actions.goals.count(goal) }
     val title = stringResource(R.string.new_goal_title)
     // Only the choice scrolls: "Ziel speichern" stays at the bottom edge, however many folders there are.
     Column(
@@ -174,19 +182,7 @@ internal fun NewGoalScreen(
                 .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_back),
-                    contentDescription = stringResource(R.string.new_goal_back),
-                )
-            }
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.semantics { heading() },
-            )
-        }
+        ScreenHeader(title, stringResource(R.string.new_goal_back), onBack)
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
@@ -197,6 +193,7 @@ internal fun NewGoalScreen(
             }
             Text(text = stringResource(R.string.new_goal_when), style = MaterialTheme.typography.titleSmall)
             YearChoice(years = remember(photos, decided) { yearsByOpen(photos, decided) }, years) { years = it }
+            PlaceRow(actions.places, goal.place) { place = it?.text }
             Text(text = stringResource(R.string.new_goal_size), style = MaterialTheme.typography.titleSmall)
             SizeChoice(size) { size = it }
             GoalCount(goal, count)
@@ -343,6 +340,6 @@ private fun GoalCount(
             },
         hint = null,
         buttons = emptyList(),
-        textTag = if (count > 0) GOAL_COUNT_TAG else GOAL_EMPTY_TAG,
+        tags = CardTags(title = GOAL_NAME_TAG, text = if (count > 0) GOAL_COUNT_TAG else GOAL_EMPTY_TAG),
     )
 }

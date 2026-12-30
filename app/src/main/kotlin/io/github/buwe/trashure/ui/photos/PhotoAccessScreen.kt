@@ -45,6 +45,7 @@ import io.github.buwe.trashure.photos.PhotoAccessState
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.ThumbnailLoader
 import io.github.buwe.trashure.photos.hasPhotoAccess
+import io.github.buwe.trashure.photos.locationPermission
 import io.github.buwe.trashure.photos.photoPermissions
 import io.github.buwe.trashure.photos.showsPhotoRationale
 import io.github.buwe.trashure.ui.CoverageExcludedDispatch
@@ -71,9 +72,10 @@ fun PhotoAccessRoute(
     val chosen by viewModel.chosen.collectAsState()
     val roundGoal by viewModel.roundGoal.collectAsState()
     val storageFull by viewModel.storageFull.collectAsState()
+    val placeActions = rememberPlaceActions(viewModel)
     val roundActions =
-        remember(viewModel) {
-            RoundActions(steps = viewModel.steps, trash = viewModel.trash::request, goals = viewModel.goals)
+        remember(viewModel, placeActions) {
+            RoundActions(viewModel.steps, viewModel.trash::request, viewModel.goals, placeActions)
         }
     val actions =
         remember(viewModel, appDataReset, launcher) {
@@ -104,6 +106,24 @@ fun PhotoAccessRoute(
                     actions = roundActions,
                 )
             },
+        )
+    }
+}
+
+/** "Wo?" of [viewModel]; "Ort wählen …" opens Android's dialog for the location in photos, on every tap. */
+@Composable
+private fun rememberPlaceActions(viewModel: PhotoAccessViewModel): PlaceActions {
+    val activity = checkNotNull(LocalActivity.current)
+    val launcher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            viewModel.onLocationResult(granted, activity.shouldShowRequestPermissionRationale(locationPermission()))
+        }
+    return remember(viewModel, launcher) {
+        PlaceActions(
+            choice = viewModel.places,
+            ask = { launcher.launch(locationPermission()) },
+            retry = viewModel::retryPlaces,
+            leave = viewModel::leavePlaces,
         )
     }
 }
@@ -220,7 +240,13 @@ internal fun MessageScreen(
     // A screen that replaces another in place, like the end of a round, is a new pane: TalkBack
     // reads its title when it appears. A live region would stay silent, as the node is new.
     MessageFrame(paneTitle = title.takeIf { announceTitle }) {
-        MessageCard(title = title, text = text, hint = hint?.let { MessageHint(it) }, buttons = listOfNotNull(button))
+        MessageCard(
+            title = title,
+            text = text,
+            hint = hint?.let { MessageHint(it) },
+            buttons = listOfNotNull(button),
+            tags = CardTags(),
+        )
     }
 }
 

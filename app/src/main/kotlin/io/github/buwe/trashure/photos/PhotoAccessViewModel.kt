@@ -3,6 +3,8 @@ package io.github.buwe.trashure.photos
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import io.github.buwe.trashure.places.Place
+import io.github.buwe.trashure.places.PlaceReader
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +24,7 @@ class PhotoAccessViewModel(
     private val ioDispatcher: CoroutineDispatcher,
     sortingStore: SortingStore,
     photoTrash: PhotoTrash,
+    private val placeReader: PlaceReader,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow<PhotoAccessState>(PhotoAccessState.Checking)
     val state: StateFlow<PhotoAccessState> = mutableState.asStateFlow()
@@ -63,6 +66,11 @@ class PhotoAccessViewModel(
 
     private var loadJob: Job? = null
 
+    private val placeSteps = PlaceSteps(placeReader, viewModelScope, ::shownPhotos, ::load)
+
+    /** What "Wo?" shows; the photos of [PhotoAccessState.Granted] carry every place read so far. */
+    val places: StateFlow<PlaceChoice> = placeSteps.choice
+
     private fun shownPhotos(): List<Photo> = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
 
     fun onRequestStarted() {
@@ -87,24 +95,29 @@ class PhotoAccessViewModel(
             return
         }
         loadJob?.cancel()
+        // Without access to the photos no place could be read: each would be taken for one without a location.
+        leavePlaces()
         // Without access the round's photos are gone; a new grant starts again at the start screen.
         keeper.endRound()
         mutableState.value = askedStore.notGrantedState(rationale)
     }
 
     /** Reads the photos again after [PhotoAccessState.LoadFailed]. */
-    fun retry() = load()
+    fun retry() {
+        load()
+    }
 
-    private fun load() {
+    /** Reads the photos, each with the place read for it so far; the job ends once they are shown. */
+    private fun load(): Job {
         loadJob?.cancel()
         val shown = mutableState.value as? PhotoAccessState.Granted
         // A list on screen stays while reading again, so no indicator flashes over the start screen or a round.
         if (shown == null) mutableState.value = PhotoAccessState.Loading
-        loadJob =
-            viewModelScope.launch {
+        return viewModelScope
+            .launch {
                 mutableState.value =
                     try {
-                        val photos = withContext(ioDispatcher) { photoLibrary.photos() }
+                        val photos = withContext(ioDispatcher) { photoLibrary.photos().locatedBy(placeReader.known()) }
                         // Before the list shows: a photo deleted or deselected meanwhile leaves the round.
                         keeper.change { it.continuedWith(photos) }.join()
                         PhotoAccessState.Granted(photos)
@@ -116,14 +129,32 @@ class PhotoAccessViewModel(
                         // Access is still there, so a list already on screen (and its round) stays.
                         shown ?: PhotoAccessState.LoadFailed
                     }
-            }
+            }.also { loadJob = it }
     }
+
+    /**
+     * Android's answer after "Ort wählen …": [granted] reads the places of the photos not read yet; else
+     * [PlaceChoice.NoPermission] once Android shows no [rationale], so no longer asks, otherwise [PlaceChoice.Idle].
+     */
+    fun onLocationResult(
+        granted: Boolean,
+        rationale: Boolean,
+    ) = placeSteps.answer(granted, rationale)
+
+    /** "Nochmal versuchen" after [PlaceChoice.Failed]. */
+    fun retryPlaces() = placeSteps.read()
+
+    /** Leaving "Wo?", with a place or without; a reading under way stops, what it saved stays. */
+    fun leavePlaces() = placeSteps.leave()
 
     /** "Nochmal versuchen": saves the step that failed. */
     fun retrySave() {
         keeper.retry()
     }
 }
+
+/** Every photo with its place out of [places]; null for one not read yet. */
+private fun List<Photo>.locatedBy(places: Map<Uri, Place>): List<Photo> = map { it.copy(place = places[it.uri]) }
 
 /** The screen without access, from Android's [rationale] and what this store remembers of earlier answers. */
 private fun AskedStore.notGrantedState(rationale: Boolean): PhotoAccessState {

@@ -28,7 +28,7 @@ internal class AppOnStores(
 
     /** The app opened with access granted on what was saved, as after a restart. */
     fun opened(): PhotoAccessViewModel {
-        val vm = PhotoAccessViewModel(library, NeverAskedStore(), dispatcher, sortingStore, photoTrash)
+        val vm = PhotoAccessViewModel(library, NeverAskedStore(), dispatcher, sortingStore, photoTrash, noPlaces())
         vm.refresh(granted = true, rationale = false)
         settle()
         return vm

@@ -44,6 +44,7 @@ import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.Round
 import io.github.buwe.trashure.photos.Sorting
 import io.github.buwe.trashure.photos.ThumbnailLoader
+import io.github.buwe.trashure.photos.noPlaces
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.photos
 import kotlinx.coroutines.Dispatchers
@@ -120,7 +121,14 @@ class RoundDoneTest {
     ) {
         library = photos
         viewModel =
-            PhotoAccessViewModel({ checkNotNull(library) }, NeverAsked(), Dispatchers.Unconfined, store, photoTrash)
+            PhotoAccessViewModel(
+                { checkNotNull(library) },
+                NeverAsked(),
+                Dispatchers.Unconfined,
+                store,
+                photoTrash,
+                noPlaces(),
+            )
         viewModel.refresh(granted = true, rationale = false)
         restoration.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides dialog) {
