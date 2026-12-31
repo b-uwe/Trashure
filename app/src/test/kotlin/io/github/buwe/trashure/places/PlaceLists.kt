@@ -7,6 +7,7 @@ internal class TestProvince(
     val code: String,
     val country: String,
     vararg val rings: List<LonLat>,
+    val name: String = "",
 )
 
 /** A city as the test writes it, in [province]. */
@@ -21,7 +22,7 @@ internal fun provinceList(vararg provinces: TestProvince): InputStream =
     PlaceAssets
         .encodeProvinces(
             provinces.map { province ->
-                SourceProvince(province.code, "", "", province.country, province.rings.toList())
+                SourceProvince(province.code, "", province.name, province.country, province.rings.toList())
             },
         ).inputStream()
 

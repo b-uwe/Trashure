@@ -3,10 +3,13 @@ package io.github.buwe.trashure.places
 import android.net.Uri
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -66,7 +69,7 @@ class PlaceReaderTest {
     private val lists = {
         check(thread() == READER_THREAD)
         listsLoaded.incrementAndGet()
-        PlaceIndex.load(provinceList(TestProvince("AA-1", "AA", square(0.0, 0.0, 1.0, 1.0))), cityList())
+        PlaceIndex.load(provinceList(TestProvince("AA-1", "AA", square(0.0, 0.0, 1.0, 1.0), name = NAME)), cityList())
     }
 
     /** A fresh reader on the same file, as after a restart. */
@@ -168,6 +171,47 @@ class PlaceReaderTest {
         assertEquals(uris(PlaceReader.BATCH until MANY), asked.map { it.first })
     }
 
+    // The lists are big: they load for the names only once a screen shows a place they name, and only once.
+    @Test
+    fun theNamesLoadOnlyOnceNeeded() =
+        runBlocking {
+            val loader = PlaceNameLoader(reader(), this)
+            settle()
+            assertEquals(0, listsLoaded.get())
+            assertEquals(null, loader.names.value.name(PROVINCE))
+
+            loader.need()
+            loader.need()
+            settle()
+            loader.need()
+            settle()
+
+            assertEquals(NAME, loader.names.value.name(PROVINCE))
+            assertEquals(1, listsLoaded.get())
+        }
+
+    // Lists that cannot be read name nothing, the code stands in; the next need tries again and then names it.
+    @Test
+    fun namesThatCannotBeReadAreTriedAgainAtTheNextNeed() {
+        for (broken in listOf(IOException("asset"), IllegalArgumentException("damaged"))) {
+            var fails = true
+            runBlocking {
+                val loader = PlaceNameLoader(reader(index = { if (fails) throw broken else lists() }), this)
+                loader.need()
+                settle()
+                assertEquals(broken.toString(), null, loader.names.value.name(PROVINCE))
+
+                fails = false
+                loader.need()
+                settle()
+                assertEquals(broken.toString(), NAME, loader.names.value.name(PROVINCE))
+            }
+        }
+    }
+
+    /** Waits for everything [PlaceNameLoader] started in this scope. */
+    private suspend fun CoroutineScope.settle() = coroutineContext.job.children.toList().joinAll()
+
     @Test
     fun placeListsThatCannotBeReadEndInFailed() {
         for (broken in listOf(IOException("asset"), IllegalArgumentException("damaged"))) {
@@ -189,6 +233,8 @@ class PlaceReaderTest {
     }
 
     private companion object {
+        const val NAME = "Aa-Land"
+        val PROVINCE = PlaceKey.Province("AA-1")
         const val READER_THREAD = "place-reader"
         const val MANY = 2 * PlaceReader.BATCH + 50
         const val NEW = 10

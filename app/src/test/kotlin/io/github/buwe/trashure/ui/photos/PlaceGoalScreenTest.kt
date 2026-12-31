@@ -4,11 +4,17 @@ import android.Manifest
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -16,12 +22,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
+import io.github.buwe.trashure.photos.EGYPTIAN_PLACE
+import io.github.buwe.trashure.photos.EGYPTIAN_PROVINCE
 import io.github.buwe.trashure.photos.GERMAN_PLACE
+import io.github.buwe.trashure.photos.GERMAN_PROVINCE
 import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.NeverAskedStore
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PlaceChoice
-import io.github.buwe.trashure.photos.PlaceCount
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.placeReader
@@ -57,31 +65,40 @@ class PlaceGoalScreenTest {
 
     private val registry = FakeRegistry()
 
+    private val restoration by lazy { StateRestorationTester(rule) }
+
     // Ids 0, 1, 2 and 5 in Germany, 3 at sea, 4 without a position; 0..3 in Camera, 4 and 5 in Screenshots.
     private val library = List(PHOTOS) { photo(it).copy(folder = if (it < CAMERA_PHOTOS) CAMERA else SCREENSHOTS) }
 
+    /** The photo taken in Egypt, if any. */
+    private var abroad: Int? = null
+
     private fun where(id: Int): Place =
         when (id) {
+            abroad -> EGYPTIAN_PLACE
             SEA_PHOTO -> Place.AT_SEA
             UNKNOWN_PHOTO -> Place.NONE
             else -> GERMAN_PLACE
         }
 
-    private lateinit var viewModel: PhotoAccessViewModel
+    private val shown = mutableStateOf<PhotoAccessViewModel?>(null)
+
+    private val viewModel get() = shown.value!!
+
+    /** A ViewModel as at a start; a new one on the same files is the one after process death. */
+    private fun newViewModel() =
+        PhotoAccessViewModel(
+            { library },
+            NeverAskedStore(),
+            Dispatchers.Unconfined,
+            MemorySortingStore(),
+            RecordingPhotoTrash(),
+            placeReader(library, File(folder.root, "places"), Dispatchers.Unconfined, ::where),
+        ).also { it.refresh(granted = true, rationale = false) }
 
     private fun show() {
-        val reader = placeReader(library, File(folder.root, "places"), Dispatchers.Unconfined, ::where)
-        viewModel =
-            PhotoAccessViewModel(
-                { library },
-                NeverAskedStore(),
-                Dispatchers.Unconfined,
-                MemorySortingStore(),
-                RecordingPhotoTrash(),
-                reader,
-            )
-        viewModel.refresh(granted = true, rationale = false)
-        rule.setContent {
+        shown.value = newViewModel()
+        restoration.setContent {
             CompositionLocalProvider(LocalActivityResultRegistryOwner provides registry) {
                 PhotoAccessRoute(viewModel, appDataReset = {}, thumbnailLoader = NoThumbnails)
             }
@@ -156,6 +173,152 @@ class PlaceGoalScreenTest {
         assertEquals(IN_GERMANY.map { library[it].uri }, viewModel.round.value?.photos?.map { it.uri })
     }
 
+    // PR 15, item 1 (page rev 1798673187-09a5), 1 to 3 and 8: the arrow › of a country leads to its provinces under
+    // the path; back goes one level up, the circle chooses, and the province names "Wo?" and the goal. The level
+    // outlives the end of the process.
+    @Test
+    fun throughTheArrowAProvinceIsChosenAndNamesTheGoal() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        rule.onNodeWithTag(placeDeeperTag(PlaceKey.AtSea)).assertDoesNotExist()
+        rule.onNodeWithTag(placeDeeperTag(PlaceKey.NoLocation)).assertDoesNotExist()
+
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(GERMANY))
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertDoesNotExist()
+        rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertDoesNotExist()
+        rule.onNodeWithTag(placeDeeperTag(PROVINCE)).assertDoesNotExist()
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(PROVINCE_NAME, substring = true))
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(IN_GERMANY.size.toString(), substring = true))
+
+        // Back, by the arrow at the top and by Android's, goes one level up, not out of "Wo?".
+        // The arrow at the top names where it leads: from the provinces to all countries.
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back_countries)).performClick()
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back)).assertExists()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertExists()
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertExists()
+
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+        countShows(IN_GERMANY.size)
+    }
+
+    // PR 15, item 1 (page rev 1798710292-f99b), 11 to 15: a province chosen stays chosen one level up, its country
+    // shows it, "Übernehmen" takes exactly it; reopened, "Wo?" starts with the countries, the same marked; another
+    // circle replaces it.
+    @Test
+    fun aChosenProvinceStaysChosenAboveAndAnotherCircleReplacesIt() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back_countries)).performClick()
+        rule.waitForIdle()
+        germanyShowsTheProvince(true)
+
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+        countShows(IN_GERMANY.size)
+
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assertDoesNotExist()
+        germanyShowsTheProvince(true)
+
+        tapTag(placeOptionTag(PlaceKey.AtSea))
+        rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertIsSelected()
+        germanyShowsTheProvince(false)
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        countShows(1)
+    }
+
+    // PR 15, item 1 (page rev 1798722294-9dfa), picture H: with the whole country chosen, its provinces name that
+    // choice above them, so "Übernehmen" never takes a place the screen does not name; it takes the country. A circle
+    // there replaces the choice, and the path names it no more.
+    @Test
+    fun belowAChosenCountryThePathNamesTheChoice() {
+        val whole = rule.activity.getString(R.string.place_whole, GERMANY)
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(GERMANY_KEY))
+
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(whole, substring = true))
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(GERMANY, substring = true))
+        countShows(IN_GERMANY.size)
+
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(!hasText(whole, substring = true))
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+    }
+
+    // Picture H on every level: in another country the path names the place chosen, a province or a whole country;
+    // a place that is a row there, or none, it does not name.
+    @Test
+    fun inAnotherCountryThePathNamesThePlaceChosen() {
+        abroad = ABROAD
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(EGYPT_KEY))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assertTextEquals(EGYPT)
+        backToTheCountries()
+
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(EGYPT_KEY))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(GERMANY, substring = true))
+        backToTheCountries()
+
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        backToTheCountries()
+        tapTag(placeDeeperTag(EGYPT_KEY))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+
+        tapTag(placeOptionTag(PlaceKey.Province(EGYPTIAN_PLACE.province!!)))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assertTextEquals(EGYPT)
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(EGYPTIAN_PROVINCE, substring = true))
+    }
+
+    private fun backToTheCountries() {
+        rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back_countries)).performClick()
+        rule.waitForIdle()
+    }
+
+    /** Whether the row of Germany says that its province is chosen; chosen itself it is not. */
+    private fun germanyShowsTheProvince(shows: Boolean) {
+        val row = rule.onNodeWithTag(placeOptionTag(GERMANY_KEY))
+        row.assertIsNotSelected()
+        row.assert(if (shows) hasText(PROVINCE_NAME, substring = true) else !hasText(PROVINCE_NAME, substring = true))
+    }
+
     // Promise 13: Android no longer asks; "Wo?" says so instead of "Ort wählen …", and Was still counts.
     @Test
     fun withoutThePermissionWoSaysSoAndTheOtherFiltersStillWork() {
@@ -170,12 +333,38 @@ class PlaceGoalScreenTest {
         countShows(CAMERA_PHOTOS)
     }
 
+    // After process death in "Neues Ziel" the chosen province still names the goal, not its code.
+    @Test
+    fun afterProcessDeathTheChosenProvinceStillNamesTheGoal() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+
+        shown.value = newViewModel()
+        restoration.emulateSavedInstanceStateRestore()
+
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+    }
+
+    // While the place lists load, or if they cannot be read, a province shows by its code, never as an empty row.
+    @Test
+    fun aProvinceWithoutItsNameShowsItsCode() {
+        rule.setContent { Text(placeName(PROVINCE)) }
+
+        rule.onNodeWithText(PROVINCE.text).assertExists()
+    }
+
     @Test
     fun whileReadingTheCountShowsAndAFailureCanBeRetried() {
         val choice = MutableStateFlow<PlaceChoice>(PlaceChoice.Reading(DONE, PHOTOS))
         var retried = 0
         rule.setContent {
-            PlaceScreen(PlaceActions(choice, {}, { retried++ }, {}), emptyList<PlaceCount>(), null, {}, {})
+            PlaceScreen(PlaceActions(choice, {}, { retried++ }, {}), PlaceList(emptyList(), null), {}, {})
         }
         rule.onNodeWithTag(PLACE_PROGRESS_TAG).assert(hasText(DONE.toString(), substring = true))
         rule.onNodeWithTag(PLACE_PROGRESS_TAG).assert(hasText(PHOTOS.toString(), substring = true))
@@ -197,6 +386,12 @@ class PlaceGoalScreenTest {
         const val CAMERA = "Camera"
         const val SCREENSHOTS = "Screenshots"
         const val GERMANY = "Deutschland"
+        const val EGYPT = "Ägypten"
+        const val ABROAD = 2
+        val EGYPT_KEY = PlaceKey.Country("EG")
+        const val PROVINCE_NAME = GERMAN_PROVINCE
+        val GERMANY_KEY = PlaceKey.Country("DE")
+        val PROVINCE = PlaceKey.Province(GERMAN_PLACE.province!!)
         val IN_GERMANY = listOf(0, 1, 2, 5)
     }
 }

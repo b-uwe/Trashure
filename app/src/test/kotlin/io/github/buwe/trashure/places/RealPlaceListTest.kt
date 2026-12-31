@@ -53,6 +53,18 @@ class RealPlaceListTest {
         assertEquals(places.toString(), listOf("ES", "ES"), places.map { it.country })
     }
 
+    // PR 15, item 1, 5: a province shows by the name of the lists, German at home; no province is nameless.
+    @Test
+    fun everyProvinceHasItsName() {
+        val provinces = POINTS.values.map { PlaceKey.Province(index.placeAt(it).province!!) }
+
+        assertEquals("Nordrhein-Westfalen", index.name(PlaceKey.Province("DEU-1572")))
+        assertEquals(emptyList<PlaceKey>(), provinces.filter { index.name(it).isNullOrBlank() })
+        // A code the lists do not know (saved before they changed) gets no wrong name; a country is named by Android.
+        assertEquals(null, index.name(PlaceKey.Province("XXX-0")))
+        assertEquals(null, index.name(PlaceKey.Country("DE")))
+    }
+
     private companion object {
         val POINTS =
             mapOf(

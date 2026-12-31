@@ -80,6 +80,9 @@ class PlaceReader(
         return if (at == null) Place.NONE else index.placeAt(at)
     }
 
+    /** The names of the place lists, loaded on [dispatcher]; null if the lists cannot be read. */
+    suspend fun names(): PlaceNames? = withContext(dispatcher) { indexOrNull() }
+
     private fun indexOrNull(): PlaceIndex? =
         try {
             index

@@ -28,9 +28,18 @@ internal fun located(library: List<Photo>) = library.mapIndexed { id, shot -> sh
 
 internal val GERMAN_PLACE = Place("DE", "DEU-1", null)
 
+/** A place abroad; the place lists know it, but [placeOf] never gives it. */
+internal val EGYPTIAN_PLACE = Place("EG", "EGY-1", null)
+
+/** The name of [GERMAN_PLACE]'s province in the place lists. */
+internal const val GERMAN_PROVINCE = "Nordrhein-Westfalen"
+
+/** The name of [EGYPTIAN_PLACE]'s province in the place lists. */
+internal const val EGYPTIAN_PROVINCE = "Rotes Meer"
+
 /**
  * Reads [where] each photo of [library] was taken, by its index, on [dispatcher], saving to [file]. The place lists
- * know only Germany ([GERMAN_PLACE]); what goes wrong, and when, says [trouble].
+ * know only [GERMAN_PLACE] and [EGYPTIAN_PLACE]; what goes wrong, and when, says [trouble].
  */
 internal fun placeReader(
     library: List<Photo>,
@@ -43,6 +52,7 @@ internal fun placeReader(
         if (trouble.refused) throw LocationRefused()
         when (where(library.indexOfFirst { it.uri == uri })) {
             GERMAN_PLACE -> LonLat(0.5, 0.5)
+            EGYPTIAN_PLACE -> LonLat(2.5, 0.5)
             Place.AT_SEA -> LonLat(SEA, SEA)
             else -> null
         }
@@ -50,7 +60,9 @@ internal fun placeReader(
     PhotoPlaceStore(file),
     {
         if (trouble.listsBroken) throw IOException("asset")
-        PlaceIndex.load(provinceList(TestProvince("DEU-1", "DE", square(0.0, 0.0, 1.0, 1.0))), cityList())
+        val germany = TestProvince("DEU-1", "DE", square(0.0, 0.0, 1.0, 1.0), name = GERMAN_PROVINCE)
+        val egypt = TestProvince("EGY-1", "EG", square(2.0, 0.0, 3.0, 1.0), name = EGYPTIAN_PROVINCE)
+        PlaceIndex.load(provinceList(germany, egypt), cityList())
     },
     dispatcher,
 )

@@ -15,7 +15,12 @@ import kotlin.math.hypot
 class PlaceIndex private constructor(
     private val provinces: List<Province>,
     private val citiesOf: Map<String, List<City>>,
-) {
+) : PlaceNames {
+    private val provinceNames = provinces.associate { it.code to it.name }
+
+    /** The name of a province as the lists give it, English or in the language of its country; null for any other. */
+    override fun name(key: PlaceKey): String? = (key as? PlaceKey.Province)?.let { provinceNames[it.code] }
+
     fun placeAt(point: LonLat): Place {
         val province =
             provinces.firstOrNull { it.box.reaches(point, 0.0) && it.rings.holds(point) }
@@ -47,6 +52,7 @@ class PlaceIndex private constructor(
     private class Province(
         val code: String,
         val country: String,
+        val name: String,
         val rings: List<List<LonLat>>,
     ) {
         val box = Box(rings.flatten())
@@ -103,8 +109,8 @@ class PlaceIndex private constructor(
             return List(input.readVarint().toInt()) {
                 val code = input.readUTF()
                 val country = input.readUTF()
-                input.readUTF() // The name, not shown yet.
-                Province(code, country, List(input.readVarint().toInt()) { input.readRing() })
+                val name = input.readUTF()
+                Province(code, country, name, List(input.readVarint().toInt()) { input.readRing() })
             }
         }
 
