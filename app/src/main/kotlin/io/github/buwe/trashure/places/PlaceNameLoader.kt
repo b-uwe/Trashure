@@ -1,6 +1,7 @@
 package io.github.buwe.trashure.places
 
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -25,10 +26,13 @@ class PlaceNameLoader(
     /** Loads the names unless loaded or loading; if the lists cannot be read, the next call tries again. */
     fun need() {
         if (loading != null) return
-        loading =
-            scope.launch {
+        // Held before it starts, so a failed load that ends at once still clears it for the next call.
+        val job =
+            scope.launch(start = CoroutineStart.LAZY) {
                 val loaded = reader.names()
                 if (loaded != null) mutableNames.value = loaded else loading = null
             }
+        loading = job
+        job.start()
     }
 }
