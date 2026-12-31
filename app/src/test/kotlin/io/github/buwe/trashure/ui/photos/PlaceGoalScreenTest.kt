@@ -24,12 +24,15 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.EGYPTIAN_PLACE
 import io.github.buwe.trashure.photos.EGYPTIAN_PROVINCE
+import io.github.buwe.trashure.photos.GERMAN_CITY
+import io.github.buwe.trashure.photos.GERMAN_CITY_PLACE
 import io.github.buwe.trashure.photos.GERMAN_PLACE
 import io.github.buwe.trashure.photos.GERMAN_PROVINCE
 import io.github.buwe.trashure.photos.MemorySortingStore
 import io.github.buwe.trashure.photos.NeverAskedStore
 import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PlaceChoice
+import io.github.buwe.trashure.photos.PlaceCount
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.placeReader
@@ -73,9 +76,13 @@ class PlaceGoalScreenTest {
     /** The photo taken in Egypt, if any. */
     private var abroad: Int? = null
 
+    /** The photo taken in the one German city, if any. */
+    private var inCity: Int? = null
+
     private fun where(id: Int): Place =
         when (id) {
             abroad -> EGYPTIAN_PLACE
+            inCity -> GERMAN_CITY_PLACE
             SEA_PHOTO -> Place.AT_SEA
             UNKNOWN_PHOTO -> Place.NONE
             else -> GERMAN_PLACE
@@ -190,7 +197,6 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(GERMANY))
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertDoesNotExist()
         rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertDoesNotExist()
-        rule.onNodeWithTag(placeDeeperTag(PROVINCE)).assertDoesNotExist()
         rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(PROVINCE_NAME, substring = true))
         rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(IN_GERMANY.size.toString(), substring = true))
 
@@ -201,8 +207,7 @@ class PlaceGoalScreenTest {
         rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back)).assertExists()
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertExists()
         tapTag(placeDeeperTag(GERMANY_KEY))
-        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
-        rule.waitForIdle()
+        systemBack()
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertExists()
 
         tapTag(placeDeeperTag(GERMANY_KEY))
@@ -212,6 +217,55 @@ class PlaceGoalScreenTest {
 
         rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
         countShows(IN_GERMANY.size)
+    }
+
+    // PR 15, item 1 (page rev 1798725363-7199), 2, 3, 7, 8, 10 and 12: › on a province leads to its cities and
+    // "Außerhalb der Städte", the path names both levels, back goes up one; a city chosen marks its province and its
+    // country; a goal counts only the photos of its place. Process death keeps the level and the choice.
+    @Test
+    fun throughTheProvinceACityIsChosenAndNamesTheGoal() {
+        inCity = CITY_PHOTO
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(GERMANY, substring = true))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+        rule.onNodeWithTag(placeDeeperTag(CITY)).assertDoesNotExist()
+        rule.onNodeWithTag(placeOptionTag(CITY)).assert(hasText(GERMAN_CITY, substring = true))
+
+        tapTag(placeOptionTag(OUTSIDE_CITIES))
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsSelected()
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        countShows(IN_GERMANY.size - 1)
+        // Item 1, 8 (page rev 1798729859-5d96): "Außerhalb der Städte" alone does not tell which province.
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assert(hasText(PROVINCE_NAME, substring = true))
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(PROVINCE_NAME, substring = true))
+
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        tapTag(placeOptionTag(CITY))
+        systemBack()
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assertIsNotSelected()
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(GERMAN_CITY, substring = true))
+        systemBack()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(hasText(GERMAN_CITY, substring = true))
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(GERMAN_CITY, substring = true))
+        countShows(1)
+    }
+
+    private fun systemBack() {
+        rule.runOnUiThread { rule.activity.onBackPressedDispatcher.onBackPressed() }
+        rule.waitForIdle()
     }
 
     // PR 15, item 1 (page rev 1798710292-f99b), 11 to 15: a province chosen stays chosen one level up, its country
@@ -307,6 +361,29 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(EGYPTIAN_PROVINCE, substring = true))
     }
 
+    // UX FINAL (Uwe: "Ja, abgestimmt"): "Außerhalb der Städte" names its province wherever that is not beside it,
+    // in the row of its country and in the path of another country; in the row of its own province it need not.
+    @Test
+    fun outsideTheCitiesNamesItsProvinceWhereItIsNotBesideIt() {
+        abroad = ABROAD
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        tapTag(placeOptionTag(OUTSIDE_CITIES))
+        val named = rule.activity.getString(R.string.place_outside_cities_of, PROVINCE_NAME)
+        systemBack()
+        val province = rule.onNodeWithTag(placeOptionTag(PROVINCE))
+        province.assert(hasText(rule.activity.getString(R.string.place_outside_cities), substring = true))
+        province.assert(!hasText(named, substring = true))
+        systemBack()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(hasText(named, substring = true))
+        tapTag(placeDeeperTag(EGYPT_KEY))
+        rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(named, substring = true))
+    }
+
     private fun backToTheCountries() {
         rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back_countries)).performClick()
         rule.waitForIdle()
@@ -359,6 +436,18 @@ class PlaceGoalScreenTest {
         rule.onNodeWithText(PROVINCE.text).assertExists()
     }
 
+    // PR 15, item 1 (page rev 1798726410-97a0), 12 and 13: a chosen place no photo is known at any more lies in no
+    // known country, so no row claims to hold it.
+    @Test
+    fun aChosenPlaceWithoutPhotosIsHeldByNoRow() {
+        val ready = MutableStateFlow<PlaceChoice>(PlaceChoice.Ready)
+        val rows = listOf(PlaceCount(GERMANY_KEY, IN_GERMANY.size))
+        rule.setContent { PlaceScreen(PlaceActions(ready, {}, {}, {}), PlaceList(rows, PROVINCE), {}, {}) }
+
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertIsNotSelected()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(!hasText(PROVINCE.text, substring = true))
+    }
+
     @Test
     fun whileReadingTheCountShowsAndAFailureCanBeRetried() {
         val choice = MutableStateFlow<PlaceChoice>(PlaceChoice.Reading(DONE, PHOTOS))
@@ -389,6 +478,9 @@ class PlaceGoalScreenTest {
         const val EGYPT = "Ägypten"
         const val ABROAD = 2
         val EGYPT_KEY = PlaceKey.Country("EG")
+        const val CITY_PHOTO = 1
+        val CITY = PlaceKey.City(GERMAN_CITY_PLACE.city!!)
+        val OUTSIDE_CITIES = PlaceKey.OutsideCities(GERMAN_PLACE.province!!)
         const val PROVINCE_NAME = GERMAN_PROVINCE
         val GERMANY_KEY = PlaceKey.Country("DE")
         val PROVINCE = PlaceKey.Province(GERMAN_PLACE.province!!)

@@ -65,6 +65,17 @@ class RealPlaceListTest {
         assertEquals(null, index.name(PlaceKey.Country("DE")))
     }
 
+    // PR 15, item 1 (page rev 1798725363-7199), 8: a chosen city names "Wo?" and the goal by its name in the lists.
+    @Test
+    fun everyCityHasItsName() {
+        val cities = POINTS.values.mapNotNull { index.placeAt(it).city }.map(PlaceKey::City)
+
+        assertEquals("Köln", index.name(PlaceKey.City(2_886_242)))
+        assertEquals(emptyList<PlaceKey>(), cities.filter { index.name(it).isNullOrBlank() })
+        // A city the lists do not know (saved before they changed) gets no wrong name.
+        assertEquals(null, index.name(PlaceKey.City(0)))
+    }
+
     private companion object {
         val POINTS =
             mapOf(

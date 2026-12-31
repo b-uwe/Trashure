@@ -17,9 +17,18 @@ class PlaceIndex private constructor(
     private val citiesOf: Map<String, List<City>>,
 ) : PlaceNames {
     private val provinceNames = provinces.associate { it.code to it.name }
+    private val cityNames = citiesOf.values.flatten().associate { it.id to it.name }
 
-    /** The name of a province as the lists give it, English or in the language of its country; null for any other. */
-    override fun name(key: PlaceKey): String? = (key as? PlaceKey.Province)?.let { provinceNames[it.code] }
+    /**
+     * The name of a province or city as the lists give it: a province's English or in the language of its country,
+     * a city's German where GeoNames has one; null for any other place and one the lists do not know.
+     */
+    override fun name(key: PlaceKey): String? =
+        when (key) {
+            is PlaceKey.Province -> provinceNames[key.code]
+            is PlaceKey.City -> cityNames[key.id]
+            else -> null
+        }
 
     fun placeAt(point: LonLat): Place {
         val province =
@@ -60,6 +69,7 @@ class PlaceIndex private constructor(
 
     private class City(
         val id: Long,
+        val name: String,
         val at: LonLat,
     )
 
@@ -120,8 +130,8 @@ class PlaceIndex private constructor(
                 List(input.readVarint().toInt()) {
                     val id = input.readVarint()
                     val province = input.readUTF()
-                    input.readUTF() // The name, not shown yet.
-                    province to City(id, LonLat(input.readVarint().degrees(), input.readVarint().degrees()))
+                    val name = input.readUTF()
+                    province to City(id, name, LonLat(input.readVarint().degrees(), input.readVarint().degrees()))
                 }
             return cities.groupBy({ it.first }, { it.second })
         }

@@ -137,8 +137,8 @@ abstract class GeneratePlaceAssets : DefaultTask() {
 
     private companion object {
         const val PROVINCES_FILE = "ne_10m_admin_1_states_provinces.geojson"
-        const val CITIES_FILE = "cities15000.zip"
-        const val CITIES_ENTRY = "cities15000.txt"
+        const val CITIES_FILE = "cities5000.zip"
+        const val CITIES_ENTRY = "cities5000.txt"
         const val TOLERANCE_DEGREES = 0.01
         const val MIN_RING_POINTS = 4
         const val BUFFER_BYTES = 1 shl 16
@@ -200,8 +200,8 @@ abstract class GeneratePlaceAssets : DefaultTask() {
                 Source(
                     CITIES_FILE,
                     "https://download.geonames.org/export/dump/$CITIES_FILE",
-                    "GeoNames dump 2026-12-29",
-                    "e832100583c2321047f546ffdc76e83e113e83a4206ed490cd904a2082bc7af5",
+                    "GeoNames dump 2026-12-31",
+                    "cb97c3e5b88f711340e5a64f1f0092df8adbb63ce076ed89e7e5717adbea4a33",
                 ),
             )
     }

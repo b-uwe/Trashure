@@ -26,7 +26,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,11 +53,12 @@ import io.github.buwe.trashure.photos.Decided
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.PlaceCount
-import io.github.buwe.trashure.photos.countryOf
+import io.github.buwe.trashure.photos.placeOf
 import io.github.buwe.trashure.photos.placesByOpen
+import io.github.buwe.trashure.places.Place
 import io.github.buwe.trashure.places.PlaceKey
 import io.github.buwe.trashure.places.PlaceNames
-import java.util.Locale
+import io.github.buwe.trashure.places.holds
 
 /** Test tag of "Ort wählen …" in the row "Wo?". */
 const val CHOOSE_PLACE_TAG = "choose_place"
@@ -75,7 +75,7 @@ const val PLACE_FAILED_TAG = "place_failed"
 /** Test tag of "Nochmal versuchen" after the places could not be read. */
 const val PLACE_RETRY_TAG = "place_retry"
 
-/** Test tag of the path above the list of "Wo?", e.g. "Deutschland". */
+/** Test tag of the path above the list of "Wo?", e.g. "Deutschland › Nordrhein-Westfalen". */
 const val PLACE_CRUMB_TAG = "place_crumb"
 
 /** Test tag of the arrow › of [key] on "Wo?", one level deeper. */
@@ -94,41 +94,25 @@ const val APPLY_PLACE_TAG = "apply_place"
 fun placeOptionTag(key: PlaceKey?): String = if (key == null) "place_any" else "place:${key.text}"
 
 /**
- * The place as the user sees it: a country by its name in the language of the app, "Auf See", "Ohne Ortsangabe",
- * any other by its name in [LocalPlaceNames].
- */
-@Composable
-internal fun placeName(key: PlaceKey): String =
-    when (key) {
-        is PlaceKey.Country ->
-            Locale
-                .Builder()
-                .setRegion(key.iso2)
-                .build()
-                .getDisplayCountry(Locale.forLanguageTag(stringResource(R.string.place_names_language)))
-        PlaceKey.AtSea -> stringResource(R.string.place_at_sea)
-        PlaceKey.NoLocation -> stringResource(R.string.place_no_location)
-        else -> {
-            // Shown, so needed. While the lists load, or if they cannot be read, the code stands in for the name.
-            val need = LocalNeedPlaceNames.current
-            LaunchedEffect(need) { need() }
-            LocalPlaceNames.current.name(key) ?: key.text
-        }
-    }
-
-/**
- * One level of "Wo?": the [rows] of the places [within] a country, or of all places; [chosen] marked, or the
- * country it lies in, [chosenIn], if [chosen] is on a deeper level. Tapping a row hands it to [onChoose], its
- * arrow › a country to [onDeeper].
+ * One level of "Wo?": the [rows] of the places within the last area of [path], a country or a province, or of all
+ * places; [chosen] marked, or the rows that hold it, as [chosenAt], the place of a photo there, tells. Tapping a row
+ * hands it to [onChoose], its arrow › a country or province to [onDeeper].
  */
 internal class PlaceList(
     val rows: List<PlaceCount>,
     val chosen: PlaceKey?,
-    val within: PlaceKey.Country? = null,
-    val chosenIn: PlaceKey.Country? = null,
+    val path: List<PlaceKey.Area> = emptyList(),
+    val chosenAt: Place? = null,
     val onChoose: (PlaceKey) -> Unit = {},
-    val onDeeper: (PlaceKey.Country) -> Unit = {},
-)
+    val onDeeper: (PlaceKey.Area) -> Unit = {},
+) {
+    /** Whether [row] holds [chosen] on a level below it, and so names it. */
+    fun holdsChosen(row: PlaceKey): Boolean =
+        row is PlaceKey.Area && chosenAt != null && row.holds(chosen, chosenAt)
+
+    /** The chosen place if no row on this level shows it, itself or by a row holding it; null otherwise. */
+    val unseen: PlaceKey? get() = chosen?.takeIf { rows.none { it.key == chosen || holdsChosen(it.key) } }
+}
 
 /**
  * The row "Wo?" in "Neues Ziel": "Egal", the [chosen] place, "Ort wählen …"; once Android no longer asks
@@ -161,7 +145,7 @@ internal fun PlaceRow(
             FilterChip(
                 selected = true,
                 onClick = {},
-                label = { Text(placeName(chosen)) },
+                label = { Text(placeTitle(chosen)) },
                 modifier = Modifier.testTag(placeOptionTag(chosen)),
             )
         }
@@ -198,13 +182,19 @@ internal fun PlaceScreen(
                 .padding(dimensionResource(R.dimen.screen_padding_horizontal)),
         verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.content_spacing)),
     ) {
-        // The back label names where the step leads: "Neues Ziel" from the top, all countries from a country.
-        val back = if (list.within == null) R.string.place_back else R.string.place_back_countries
-        ScreenHeader(title, stringResource(back), onBack)
-        list.within?.let { country ->
-            // A chosen place no circle on this level shows is named on the way, so "Übernehmen" never takes an
-            // unseen one.
-            PlaceCrumb(country, unseen = list.chosen?.takeIf { chosen -> list.rows.none { it.key == chosen } })
+        // The back label names where the step leads: "Neues Ziel" from the top, all countries from a country, the
+        // country from a province.
+        val back =
+            when (list.path.size) {
+                0 -> stringResource(R.string.place_back)
+                1 -> stringResource(R.string.place_back_countries)
+                else -> stringResource(R.string.place_back_to, placeName(list.path[list.path.size - 2]))
+            }
+        ScreenHeader(title, back, onBack)
+        if (list.path.isNotEmpty()) {
+            // A chosen place no row on this level shows is named on the way, so "Übernehmen" never takes an unseen
+            // one.
+            PlaceCrumb(list.path, list.unseen)
         }
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -215,13 +205,14 @@ internal fun PlaceScreen(
                 PlaceChoice.Failed -> PlaceFailed(places.retry)
                 else ->
                     list.rows.forEach { row ->
-                        val country = row.key as? PlaceKey.Country
+                        val area = row.key as? PlaceKey.Area
                         PlaceOption(
                             row = row,
                             selected = row.key == list.chosen,
                             onClick = { list.onChoose(row.key) },
-                            onDeeper = country?.let { { list.onDeeper(it) } },
-                            chosenBelow = list.chosen?.takeIf { row.key == list.chosenIn }?.let { placeName(it) },
+                            onDeeper = area?.let { { list.onDeeper(it) } },
+                            chosenBelow =
+                                list.chosen?.takeIf { list.holdsChosen(row.key) }?.let { placeTitle(it, row.key) },
                         )
                     }
             }
@@ -329,7 +320,12 @@ private fun PlaceOption(
             IconButton(onClick = onDeeper, modifier = Modifier.testTag(placeDeeperTag(row.key))) {
                 Icon(
                     painter = painterResource(R.drawable.ic_deeper),
-                    contentDescription = stringResource(R.string.place_deeper, name),
+                    // A country leads to its provinces, a province to its cities.
+                    contentDescription =
+                        stringResource(
+                            if (row.key is PlaceKey.Province) R.string.place_deeper_cities else R.string.place_deeper,
+                            name,
+                        ),
                 )
             }
         }
@@ -337,21 +333,23 @@ private fun PlaceOption(
 }
 
 /**
- * The way to the level within [country]: its name, and the chosen place no row on the level shows, [unseen], after
- * it ("ganz" the country itself), read out as one sentence.
+ * The way to the level, the names of [path] ("Deutschland › Nordrhein-Westfalen"), and the chosen place no row on the
+ * level shows, [unseen], after it ("ganz" an area on the way), read out as one sentence.
  */
 @Composable
 private fun PlaceCrumb(
-    country: PlaceKey.Country,
+    path: List<PlaceKey.Area>,
     unseen: PlaceKey?,
 ) {
-    val name = placeName(country)
+    val names = path.map { placeName(it) }
+    val name = names.drop(1).fold(names.first()) { way, next -> stringResource(R.string.place_path, way, next) }
     val primary = MaterialTheme.colorScheme.primary
     if (unseen == null) {
         Text(text = name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag(PLACE_CRUMB_TAG))
         return
     }
-    val chosenName = if (unseen == country) stringResource(R.string.place_whole, name) else placeName(unseen)
+    val chosenName =
+        if (unseen in path) stringResource(R.string.place_whole, placeName(unseen)) else placeTitle(unseen)
     val chosen = stringResource(R.string.place_crumb_chosen, chosenName)
     val spoken = stringResource(R.string.place_chosen_below_spoken, name, chosenName)
     Text(
@@ -377,11 +375,12 @@ internal fun PlacePicker(
     place: String?,
     onApply: (String?) -> Unit,
 ) {
-    // A place as its text and the country whose provinces are shown as its code: rememberSaveable keeps strings
-    // across process death.
+    // A place and the areas on the path to the level shown as their texts: rememberSaveable keeps strings across
+    // process death.
     var picked by rememberSaveable { mutableStateOf(place) }
-    var country by rememberSaveable { mutableStateOf<String?>(null) }
-    val within = country?.let(PlaceKey::Country)
+    var areas by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    val path = areas.mapNotNull(PlaceKey::of).filterIsInstance<PlaceKey.Area>()
+    val within = path.lastOrNull()
     val chosen = picked?.let(PlaceKey::of)
     PlaceScreen(
         places = places,
@@ -389,13 +388,13 @@ internal fun PlacePicker(
             PlaceList(
                 rows = remember(photos, decided, within) { placesByOpen(photos, decided, within) },
                 chosen = chosen,
-                within = within,
-                chosenIn = remember(chosen, photos) { countryOf(chosen, photos) },
+                path = path,
+                chosenAt = remember(chosen, photos) { placeOf(chosen, photos) },
                 onChoose = { picked = it.text },
-                onDeeper = { country = it.iso2 },
+                onDeeper = { areas = areas + it.text },
             ),
         // One level up; from the top out of "Wo?".
-        onBack = { if (country != null) country = null else places.leave() },
+        onBack = { if (areas.isEmpty()) places.leave() else areas = areas.dropLast(1) },
         onApply = {
             // "Übernehmen" is only on with a place marked, so picked holds one here.
             onApply(picked)
