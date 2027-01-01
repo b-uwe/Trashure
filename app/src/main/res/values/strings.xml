@@ -114,6 +114,7 @@
     <string name="place_deeper_cities">Städte in %1$s</string>
     <string name="place_back_to">Zurück zu %1$s</string>
     <string name="place_path">%1$s › %2$s</string>
+    <string name="place_path_spoken">%1$s, %2$s</string>
     <string name="place_outside_cities">Außerhalb der Städte</string>
     <string name="place_outside_cities_of">%1$s, außerhalb der Städte</string>
     <string name="place_reading">Die App liest einmal die Aufnahmeorte aus deinen Fotos.</string>

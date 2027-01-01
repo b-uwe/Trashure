@@ -343,20 +343,21 @@ private fun PlaceCrumb(
 ) {
     val names = path.map { placeName(it) }
     val name = names.drop(1).fold(names.first()) { way, next -> stringResource(R.string.place_path, way, next) }
+    // Read out as a sentence with commas: TalkBack would speak the arrows › and dots ·.
+    val spokenName =
+        names.drop(1).fold(names.first()) { way, next -> stringResource(R.string.place_path_spoken, way, next) }
     val primary = MaterialTheme.colorScheme.primary
-    if (unseen == null) {
-        Text(text = name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.testTag(PLACE_CRUMB_TAG))
-        return
-    }
     val chosenName =
-        if (unseen in path) stringResource(R.string.place_whole, placeName(unseen)) else placeTitle(unseen)
-    val chosen = stringResource(R.string.place_crumb_chosen, chosenName)
-    val spoken = stringResource(R.string.place_chosen_below_spoken, name, chosenName)
+        unseen?.let {
+            if (it in path) stringResource(R.string.place_whole, placeName(it)) else placeTitle(it)
+        }
+    val chosen = chosenName?.let { stringResource(R.string.place_crumb_chosen, it) }
+    val spoken = chosenName?.let { stringResource(R.string.place_chosen_below_spoken, spokenName, it) } ?: spokenName
     Text(
         text =
             buildAnnotatedString {
                 append(name)
-                withStyle(SpanStyle(color = primary)) { append(chosen) }
+                chosen?.let { withStyle(SpanStyle(color = primary)) { append(it) } }
             },
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.testTag(PLACE_CRUMB_TAG).semantics { contentDescription = spoken },
@@ -379,7 +380,7 @@ internal fun PlacePicker(
     // process death.
     var picked by rememberSaveable { mutableStateOf(place) }
     var areas by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val path = areas.mapNotNull(PlaceKey::of).filterIsInstance<PlaceKey.Area>()
+    val path = areas.map(PlaceKey::of).filterIsInstance<PlaceKey.Area>()
     val within = path.lastOrNull()
     val chosen = picked?.let(PlaceKey::of)
     PlaceScreen(

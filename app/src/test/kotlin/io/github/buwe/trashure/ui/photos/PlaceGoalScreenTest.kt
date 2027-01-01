@@ -7,6 +7,8 @@ import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -41,6 +43,8 @@ import io.github.buwe.trashure.places.PlaceKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -384,6 +388,36 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(named, substring = true))
     }
 
+    // TalkBack (UX FINAL): the path is read as one sentence, the country before its province and without "›",
+    // with a choice or without; the path on the screen keeps its "›".
+    @Test
+    fun thePathIsReadWithoutItsArrows() {
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        crumbIsReadWithoutArrows()
+        systemBack()
+        systemBack()
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        crumbIsReadWithoutArrows()
+    }
+
+    private fun crumbIsReadWithoutArrows() {
+        val crumb = rule.onNodeWithTag(PLACE_CRUMB_TAG)
+        val config = crumb.fetchSemanticsNode().config
+        val spoken =
+            config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+                ?: config[SemanticsProperties.Text].joinToString()
+        assertFalse(spoken, ARROW in spoken)
+        assertTrue(spoken, spoken.indexOf(GERMANY) in 0 until spoken.indexOf(PROVINCE_NAME))
+        crumb.assert(hasText(ARROW, substring = true))
+    }
+
     private fun backToTheCountries() {
         rule.onNodeWithContentDescription(rule.activity.getString(R.string.place_back_countries)).performClick()
         rule.waitForIdle()
@@ -479,6 +513,7 @@ class PlaceGoalScreenTest {
         const val ABROAD = 2
         val EGYPT_KEY = PlaceKey.Country("EG")
         const val CITY_PHOTO = 1
+        const val ARROW = "›"
         val CITY = PlaceKey.City(GERMAN_CITY_PLACE.city!!)
         val OUTSIDE_CITIES = PlaceKey.OutsideCities(GERMAN_PLACE.province!!)
         const val PROVINCE_NAME = GERMAN_PROVINCE

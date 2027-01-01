@@ -21,7 +21,7 @@ class PlaceIndex private constructor(
 
     /**
      * The name of a province or city as the lists give it: a province's English or in the language of its country,
-     * a city's German where GeoNames has one; null for any other place and one the lists do not know.
+     * a city's main name in GeoNames; null for any other place and one the lists do not know.
      */
     override fun name(key: PlaceKey): String? =
         when (key) {
