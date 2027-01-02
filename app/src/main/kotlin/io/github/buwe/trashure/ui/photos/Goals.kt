@@ -43,7 +43,6 @@ import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.foldersByOpen
 import io.github.buwe.trashure.photos.yearRuns
 import io.github.buwe.trashure.photos.yearsByOpen
-import io.github.buwe.trashure.places.PlaceKey
 
 /** Test tag of "+ Neues Ziel" on the start screen. */
 const val NEW_GOAL_TAG = "new_goal"
@@ -118,7 +117,7 @@ internal fun goalName(goal: Goal): String {
             else -> pluralStringResource(R.plurals.goal_more_folders, more, folders.first(), more)
         }
     val ofYears = yearsName(goal.years).takeIf { goal.years.isNotEmpty() }
-    val ofPlace = goal.places.takeIf { it.isNotEmpty() }?.let { placesTitle(it) }
+    val ofPlace = goal.places.takeIf { it.isNotEmpty() }?.let { placesTitle(it, goal.without) }
     val ofSize = goal.size.goalName?.let { stringResource(it) }
     val parts = listOfNotNull(ofFolders, ofYears, ofPlace, ofSize)
     return if (parts.isEmpty()) {
@@ -161,13 +160,12 @@ internal fun NewGoalScreen(
     var chosen by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var years by rememberSaveable { mutableStateOf(emptyList<Int>()) }
     var size by rememberSaveable { mutableStateOf(GoalSize.ANY) }
-    // The places as their texts, in the order chosen: rememberSaveable keeps strings across process death.
-    var places by rememberSaveable { mutableStateOf(emptyList<String>()) }
-    val goal = Goal(chosen.toSet(), years.toSet(), size, places.mapTo(LinkedHashSet(), PlaceKey::of))
+    var picked by rememberSaveable(stateSaver = PlacesPicked.Saver) { mutableStateOf(PlacesPicked()) }
+    val goal = picked.goal.copy(folders = chosen.toSet(), years = years.toSet(), size = size)
     val choice by actions.places.choice.collectAsState()
     // From Android's yes until it is left, "Wo?" stands in place of "Neues Ziel".
     if (choice is PlaceChoice.Reading || choice == PlaceChoice.Ready || choice == PlaceChoice.Failed) {
-        PlacePicker(photos, decided, actions.places, places) { places = it }
+        PlacePicker(photos, decided, actions.places, picked) { picked = it }
         return
     }
     val count = remember(photos, decided, goal) { actions.goals.count(goal) }
@@ -193,7 +191,7 @@ internal fun NewGoalScreen(
             }
             Text(text = stringResource(R.string.new_goal_when), style = MaterialTheme.typography.titleSmall)
             YearChoice(years = remember(photos, decided) { yearsByOpen(photos, decided) }, years) { years = it }
-            PlaceRow(actions.places, goal.places) { places = emptyList() }
+            PlaceRow(actions.places, goal.places, goal.without) { picked = PlacesPicked() }
             Text(text = stringResource(R.string.new_goal_size), style = MaterialTheme.typography.titleSmall)
             SizeChoice(size) { size = it }
             GoalCount(goal, count)

@@ -60,6 +60,24 @@ class GoalPlaceTest {
         assertEquals(listOf(0, 1, 2), ids(Goal(places = setOf(PlaceKey.City(KOELN), PlaceKey.Province(NRW)))))
     }
 
+    // PR 16, item 2 (page rev 1798851256-0da2), 10, 11 and 17: a place taken out of a chosen area gives none of its
+    // photos, at every level below it; the rest of the area and the other places still count.
+    @Test
+    fun aPlaceTakenOutGivesNoneOfItsPhotos() {
+        val germany = setOf(PlaceKey.Country(DE))
+        fun out(vararg places: PlaceKey) = mapOf<PlaceKey, Set<PlaceKey>>(PlaceKey.Country(DE) to places.toSet())
+
+        assertEquals(listOf(1, 2), ids(Goal(places = germany, without = out(PlaceKey.City(KOELN)))))
+        assertEquals(listOf(0, 1), ids(Goal(places = germany, without = out(PlaceKey.OutsideCities(NRW)))))
+        val outOfBoth = out(PlaceKey.City(KOELN), PlaceKey.City(BONN))
+        assertEquals(listOf(2, 7), ids(Goal(places = germany + PlaceKey.Sea(ATLANTIC), without = outOfBoth)))
+        assertEquals(emptyList<Int>(), ids(Goal(places = germany, without = out(PlaceKey.Province(NRW)))))
+        // Places taken out of an area not chosen take nothing out, and nothing in.
+        val ofNrw = mapOf<PlaceKey, Set<PlaceKey>>(PlaceKey.Province(NRW) to setOf(PlaceKey.City(KOELN)))
+        assertEquals(listOf(0, 1, 2), ids(Goal(places = germany, without = ofNrw)))
+        assertEquals(listOf(7), ids(Goal(places = setOf(PlaceKey.Sea(ATLANTIC)), without = out(PlaceKey.City(KOELN)))))
+    }
+
     @Test
     fun withoutAPlaceEveryPhotoFitsTheReadAndTheUnreadAlike() {
         assertEquals(library.indices.toList(), ids(Goal()))

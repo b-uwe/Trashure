@@ -137,6 +137,15 @@
         <item quantity="one">%1$s und %2$d weiterer Ort</item>
         <item quantity="other">%1$s und %2$d weitere Orte</item>
     </plurals>
+    <!-- An area of a goal and the places taken out of it. -->
+    <string name="place_without">%1$s ohne %2$s</string>
+    <plurals name="place_count">
+        <item quantity="one">%d Ort</item>
+        <item quantity="other">%d Orte</item>
+    </plurals>
+    <!-- The places taken out of an area, after the count of its row. -->
+    <string name="place_row_without">%1$s · ohne %2$s</string>
+    <string name="place_row_without_spoken">%1$s, ohne %2$s</string>
     <!-- The places ticked on "Wo?" and their photos still to decide, above "Übernehmen". -->
     <plurals name="place_selected">
         <item quantity="one">Gewählt: %1$s · %2$d Foto</item>

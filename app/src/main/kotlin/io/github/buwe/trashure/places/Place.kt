@@ -22,7 +22,7 @@ data class Place(
 sealed interface PlaceKey {
     fun matches(place: Place): Boolean
 
-    /** The key as text, read back by [of]; the codes of the place lists hold no tab, line break or comma. */
+    /** The key as text, read back by [of]; the codes of the place lists hold no tab, line break, comma, ">" or ";". */
     val text: String
 
     /** A place that holds places one level below it: a country its provinces, a province its cities. */

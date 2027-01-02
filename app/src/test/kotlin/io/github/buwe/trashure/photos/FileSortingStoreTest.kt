@@ -108,6 +108,19 @@ class FileSortingStoreTest {
                 Goal(places = setOf(PlaceKey.NoLocation)),
                 // PR 16, item 2 (page rev 1798851256-0da2), 9: several places, of every kind.
                 SEVERAL_PLACES,
+                // Item 2, 11: an area with the places taken out of it, alone and among other places, each
+                // area with its own.
+                Goal(
+                    places = setOf(PlaceKey.Country("DE")),
+                    without = mapOf(PlaceKey.Country("DE") to setOf(PlaceKey.City(2_886_242L))),
+                ),
+                SEVERAL_PLACES.copy(
+                    without =
+                        mapOf(
+                            PlaceKey.Country("DE") to setOf(PlaceKey.OutsideCities("DEU-1599"), PlaceKey.City(1L)),
+                            PlaceKey.Province("DEU-1572") to setOf(PlaceKey.City(2_946_447L)),
+                        ),
+                ),
             )
         goals.forEach { goal ->
             val saved =
@@ -287,6 +300,23 @@ class FileSortingStoreTest {
             file.writeText(valid.toMutableList().apply { set(goalLine, line) }.joinToString("\n"))
 
             assertEquals(line, Sorting.EMPTY, store().load())
+        }
+    }
+
+    // PR 16, item 2 (page rev 1798851256-0da2), 17: damaged places taken out of a goal are not half trusted either:
+    // one lost must never widen the goal to photos of a place taken out.
+    @Test
+    fun aDamagedPlaceTakenOutMeansNothingSorted() {
+        val germany = PlaceKey.Country("DE")
+        val goal = Goal(places = setOf(germany), without = mapOf(germany to setOf(PlaceKey.City(1L))))
+        store().save(sorting.copy(goals = listOf(SavedGoal(goal))))
+        val valid = file.readLines()
+        val goalLine = valid.indexOfFirst { it.startsWith("goal\t") }
+        for (field in listOf("C:DE>", "C:DE", "x>S:1", ">S:1", "C:DE>S:1,", ";;", "C:DE>S:1;C:DE>S:2")) {
+            val line = valid[goalLine].split("\t").toMutableList().apply { set(4, field) }.joinToString("\t")
+            file.writeText(valid.toMutableList().apply { set(goalLine, line) }.joinToString("\n"))
+
+            assertEquals(field, Sorting.EMPTY, store().load())
         }
     }
 

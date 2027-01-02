@@ -9,6 +9,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -62,7 +64,8 @@ import java.io.File
  * which asks Android on every tap (1, 2); the countries carry their German name and the photos still open (5, 6);
  * the place chosen shows in the row and in the goal's name, counts and makes the round (9, 10, 12); once Android no
  * longer asks, "Wo?" says so and Was still works (13). "N von M Fotos gelesen" and a failure with retry (3).
- * PR 16, item 2 (page rev 1798851256-0da2): several places in one goal, each row with a box (9, 13 to 16).
+ * PR 16, item 2 (page rev 1798851256-0da2): several places in one goal, each row with a box (9, 13 to 16); places
+ * taken out of a chosen area (10 to 12, 15 to 17, picture E).
  */
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -265,10 +268,10 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsOff()
         tapTag(placeOptionTag(CITY))
         systemBack()
-        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assertIsOff()
-        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(GERMAN_CITY, substring = true))
+        // PR 16, item 2, 12: an area partly chosen shows a dash and names the choice.
+        partlyShows(PROVINCE, GERMAN_CITY)
         systemBack()
-        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(hasText(GERMAN_CITY, substring = true))
+        partlyShows(GERMANY_KEY, GERMAN_CITY)
         rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(GERMAN_CITY, substring = true))
@@ -314,6 +317,14 @@ class PlaceGoalScreenTest {
         val both = rule.activity.getString(R.string.place_two, PROVINCE_NAME, SEA_NAME)
         rule.onNodeWithTag(CHOSEN_PLACES_TAG).assert(hasText(both, substring = true))
         rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(both, substring = true))
+
+        // PR 16, item 2, picture E: a tap on the dash chooses the whole country, the province in it counts no more.
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeOptionTag(GERMANY_KEY))
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertIsOn()
+        rule.onNodeWithTag(SELECTED_PLACES_TAG).assert(hasText(GERMANY, substring = true))
+        rule.onNodeWithTag(SELECTED_PLACES_TAG).assert(!hasText(PROVINCE_NAME, substring = true))
     }
 
     // PR 16, item 2 (page rev 1798851256-0da2), 9, 13, 14 and 16: places of several countries, a sea and levels are
@@ -357,6 +368,32 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(APPLY_PLACE_TAG).assertIsNotEnabled()
     }
 
+    // PR 16, item 2, 13 and 15 (UX FINAL, page rev 1798856077-9dc8): what is taken out of a later place does not
+    // name the first one; the goal still takes none of its photos. It outlives the end of the process.
+    @Test
+    fun whatIsTakenOutOfALaterPlaceDoesNotNameTheFirst() {
+        inCity = CITY_PHOTO
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeOptionTag(SEA))
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        tapTag(placeOptionTag(CITY))
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+
+        val named = rule.activity.resources.getQuantityString(R.plurals.place_more, 1, SEA_NAME, 1)
+        for (tag in listOf(CHOSEN_PLACES_TAG, GOAL_NAME_TAG)) {
+            rule.onNodeWithTag(tag).assert(hasText(named, substring = true))
+            rule.onNodeWithTag(tag).assert(!hasText(GERMAN_CITY, substring = true))
+        }
+        countShows(IN_GERMANY.size)
+    }
+
     /** Whether the line above "Übernehmen" names [name] and counts [photos]. */
     private fun choiceShows(
         name: String,
@@ -368,7 +405,8 @@ class PlaceGoalScreenTest {
     }
 
     // UX FINAL (Uwe: "Ja, abgestimmt"): "Außerhalb der Städte" names its province wherever that is not beside it,
-    // in the row of its country and, since PR 16, above "Übernehmen"; in the row of its own province it need not.
+    // in the row of its country and, since PR 16, above "Übernehmen"; in the row of its own province it need not,
+    // chosen or taken out.
     @Test
     fun outsideTheCitiesNamesItsProvinceWhereItIsNotBesideIt() {
         show()
@@ -386,6 +424,18 @@ class PlaceGoalScreenTest {
         systemBack()
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(hasText(named, substring = true))
         rule.onNodeWithTag(SELECTED_PLACES_TAG).assert(hasText(named, substring = true))
+
+        // PR 16, item 2, 12: taken out of its chosen country, it is named the same way after "ohne".
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(PROVINCE))
+        tapTag(placeOptionTag(OUTSIDE_CITIES))
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsOff()
+        systemBack()
+        province.assert(hasText(rule.activity.getString(R.string.place_outside_cities), substring = true))
+        province.assert(!hasText(named, substring = true))
+        systemBack()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(hasText(named, substring = true))
     }
 
     // TalkBack (UX FINAL): the path is read as one sentence, the country before its province and without "›";
@@ -408,11 +458,73 @@ class PlaceGoalScreenTest {
         crumb.assert(hasText(ARROW, substring = true))
     }
 
-    /** The row of Germany says that its province is chosen; ticked itself it is not. */
-    private fun germanyShowsTheProvince() {
-        val row = rule.onNodeWithTag(placeOptionTag(GERMANY_KEY))
-        row.assertIsOff()
-        row.assert(hasText(PROVINCE_NAME, substring = true))
+    /** The row of Germany says that its province is chosen; ticked itself it is not, but partly. */
+    private fun germanyShowsTheProvince() = partlyShows(GERMANY_KEY, PROVINCE_NAME)
+
+    /** The row of the area [key] shows a dash and names [place], chosen in it or taken out of it. */
+    private fun partlyShows(
+        key: PlaceKey,
+        place: String,
+    ) {
+        val row = rule.onNodeWithTag(placeOptionTag(key))
+        row.assert(SemanticsMatcher.expectValue(SemanticsProperties.ToggleableState, ToggleableState.Indeterminate))
+        row.assert(hasText(place, substring = true))
+    }
+
+    // PR 16, item 2 (page rev 1798851256-0da2), 10 to 12 and 15 to 17: a ticked country ticks all within it, a place
+    // unticked there is taken out, its province and country show a dash and name it; the goal takes none of its
+    // photos. Picture E: a tap on a dash ticks the whole area again; another tap unticks the country (UX FINAL).
+    @Test
+    fun aPlaceUntickedInAChosenCountryIsTakenOut() {
+        inCity = CITY_PHOTO
+        show()
+        tapTag(NEW_GOAL_TAG)
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        tapTag(placeOptionTag(GERMANY_KEY))
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assertIsOn()
+        tapTag(placeDeeperTag(PROVINCE))
+        tapTag(placeOptionTag(CITY))
+        rule.onNodeWithTag(placeOptionTag(CITY)).assertIsOff()
+        tapTag(placeOptionTag(CITY))
+        rule.onNodeWithTag(placeOptionTag(CITY)).assertIsOn()
+        tapTag(placeOptionTag(CITY))
+        restoration.emulateSavedInstanceStateRestore()
+        rule.onNodeWithTag(placeOptionTag(CITY)).assertIsOff()
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsOn()
+        // A second place taken out of the same country joins the first; ticked again, it leaves the first out.
+        tapTag(placeOptionTag(OUTSIDE_CITIES))
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsOff()
+        rule.onNodeWithTag(placeOptionTag(CITY)).assertIsOff()
+        tapTag(placeOptionTag(OUTSIDE_CITIES))
+        rule.onNodeWithTag(placeOptionTag(OUTSIDE_CITIES)).assertIsOn()
+        rule.onNodeWithTag(placeOptionTag(CITY)).assertIsOff()
+        systemBack()
+        partlyShows(PROVINCE, GERMAN_CITY)
+        systemBack()
+        partlyShows(GERMANY_KEY, GERMAN_CITY)
+        val named = rule.activity.getString(R.string.place_without, GERMANY, GERMAN_CITY)
+        choiceShows(named, IN_GERMANY.size - 1)
+        rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(named, substring = true))
+        countShows(IN_GERMANY.size - 1)
+
+        tapTag(CHOOSE_PLACE_TAG)
+        android(granted = true)
+        // Within the chosen country, a tap on the dash of its province ticks it whole, yet only the country names it.
+        tapTag(placeDeeperTag(GERMANY_KEY))
+        tapTag(placeOptionTag(PROVINCE))
+        rule.onNodeWithTag(placeOptionTag(PROVINCE)).assertIsOn()
+        systemBack()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertIsOn()
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(!hasText(GERMAN_CITY, substring = true))
+        choiceShows(GERMANY, IN_GERMANY.size)
+        rule.onNodeWithTag(SELECTED_PLACES_TAG).assert(!hasText(PROVINCE_NAME, substring = true))
+        tapTag(placeOptionTag(GERMANY_KEY))
+        rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertIsOff()
+        rule.onNodeWithTag(APPLY_PLACE_TAG).assertIsNotEnabled()
     }
 
     // Promise 13: Android no longer asks; "Wo?" says so instead of "Ort wählen …", and Was still counts.
@@ -461,7 +573,8 @@ class PlaceGoalScreenTest {
     fun aChosenPlaceWithoutPhotosIsHeldByNoRow() {
         val ready = MutableStateFlow<PlaceChoice>(PlaceChoice.Ready)
         val rows = listOf(PlaceCount(GERMANY_KEY, IN_GERMANY.size))
-        rule.setContent { PlaceScreen(PlaceActions(ready, {}, {}, {}), PlaceList(rows, setOf(PROVINCE)), {}, {}) }
+        val list = PlaceList(rows, PlaceSelection(setOf(PROVINCE)))
+        rule.setContent { PlaceScreen(PlaceActions(ready, {}, {}, {}), list, {}, {}) }
 
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertIsOff()
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assert(!hasText(PROVINCE.text, substring = true))
@@ -472,7 +585,7 @@ class PlaceGoalScreenTest {
         val choice = MutableStateFlow<PlaceChoice>(PlaceChoice.Reading(DONE, PHOTOS))
         var retried = 0
         rule.setContent {
-            PlaceScreen(PlaceActions(choice, {}, { retried++ }, {}), PlaceList(emptyList(), emptySet()), {}, {})
+            PlaceScreen(PlaceActions(choice, {}, { retried++ }, {}), PlaceList(emptyList(), PlaceSelection()), {}, {})
         }
         rule.onNodeWithTag(PLACE_PROGRESS_TAG).assert(hasText(DONE.toString(), substring = true))
         rule.onNodeWithTag(PLACE_PROGRESS_TAG).assert(hasText(PHOTOS.toString(), substring = true))

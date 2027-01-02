@@ -1,25 +1,31 @@
 package io.github.buwe.trashure.photos
 
 import android.net.Uri
+import io.github.buwe.trashure.places.Place
 import io.github.buwe.trashure.places.PlaceKey
 
 /**
  * What the user wants to get through: the photos in any of [folders], in the order chosen, or with none ("Alle")
  * every photo; of those only the ones taken in any of [years], or with none ("Egal") of every year, and only the
- * ones of at least the [size] chosen, and only the ones taken at any of [places], or with none anywhere: a photo whose
- * place is not read yet, or that has none, fits no place.
+ * ones of at least the [size] chosen, and only the ones taken at any of [places] but in none of the places [without]
+ * takes out of that one, or with none anywhere: a photo whose place is not read yet, or that has none, fits no
+ * place. Places taken out of a place that is not among [places] take nothing out.
  */
 data class Goal(
     val folders: Set<String> = emptySet(),
     val years: Set<Int> = emptySet(),
     val size: GoalSize = GoalSize.ANY,
     val places: Set<PlaceKey> = emptySet(),
+    val without: Map<PlaceKey, Set<PlaceKey>> = emptyMap(),
 ) {
     fun matches(photo: Photo): Boolean =
         (folders.isEmpty() || photo.folder in folders) &&
             (years.isEmpty() || photo.year in years) &&
             (size == GoalSize.ANY || photo.size >= size.minBytes) &&
-            (places.isEmpty() || photo.place?.let { at -> places.any { it.matches(at) } } == true)
+            (places.isEmpty() || photo.place?.let { at -> places.any { it.takes(at) } } == true)
+
+    /** Whether this place takes a photo taken [at]: it lies there, and in none of the places taken out of it. */
+    private fun PlaceKey.takes(at: Place): Boolean = matches(at) && without[this].orEmpty().none { it.matches(at) }
 
     /** The photos of the goal still to decide: none decided as Trash or Treasure, as [nextRound] counts. */
     fun open(
