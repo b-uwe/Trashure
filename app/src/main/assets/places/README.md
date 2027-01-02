@@ -5,5 +5,6 @@ Format 1, borders simplified to 0.01°.
 
 - ne_10m_admin_1_states_provinces.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_admin_1_states_provinces.geojson (Natural Earth v5.1.2), SHA-256 22d0e3ad85eb3e27f17cabf8ba2d50e554fbc27a87796ff891d958185da62fb5
 - cities5000.zip: https://download.geonames.org/export/dump/cities5000.zip (GeoNames dump 2026-12-31), SHA-256 cb97c3e5b88f711340e5a64f1f0092df8adbb63ce076ed89e7e5717adbea4a33
+- ne_10m_geography_marine_polys.geojson: https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/ne_10m_geography_marine_polys.geojson (Natural Earth v5.1.2), SHA-256 53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c
 
 Natural Earth: public domain. GeoNames: CC BY 4.0, shortened.

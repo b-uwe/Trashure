@@ -34,7 +34,7 @@ class PhotoPlaceStoreTest {
                 when (id % 4) {
                     0 -> Place("DE", "DEU-1572", 2_886_242L + id)
                     1 -> Place("JO", "JOR-849", null)
-                    2 -> Place.AT_SEA
+                    2 -> Place(sea = id.toLong())
                     else -> Place.NONE
                 }
         }.toMap()

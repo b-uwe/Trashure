@@ -3,6 +3,7 @@ import io.github.buwe.trashure.places.LonLat
 import io.github.buwe.trashure.places.PlaceAssets
 import io.github.buwe.trashure.places.SourceCity
 import io.github.buwe.trashure.places.SourceProvince
+import io.github.buwe.trashure.places.SourceSea
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
 import org.gradle.api.file.DirectoryProperty
@@ -31,11 +32,14 @@ abstract class GeneratePlaceAssets : DefaultTask() {
         val provinces = readProvinces(File(dir, PROVINCES_FILE))
         val cities = readCities(File(dir, CITIES_FILE))
         val provinceOf = PlaceAssets.assignCities(cities, provinces)
+        val seas = PlaceAssets.joinSeas(readSeas(File(dir, SEAS_FILE)))
         val out = assets.get().asFile
         File(out, "provinces.bin").writeBytes(PlaceAssets.encodeProvinces(provinces))
         File(out, "cities.bin").writeBytes(PlaceAssets.encodeCities(cities, provinceOf))
+        File(out, "seas.bin").writeBytes(PlaceAssets.encodeSeas(seas))
         File(out, "README.md").writeText(readme())
         logger.lifecycle("${provinces.size} provinces, ${provinceOf.size} of ${cities.size} cities placed")
+        logger.lifecycle("${seas.size} seas")
         CHECKED_CITIES.forEach { id ->
             val city = cities.first { it.id == id }
             logger.lifecycle("${city.name} (${city.countryIso2}) → ${provinceOf[id]}")
@@ -69,6 +73,18 @@ abstract class GeneratePlaceAssets : DefaultTask() {
                     )
                 }
             }
+        }
+    }
+
+    private fun readSeas(file: File): List<SourceSea> {
+        val features = (JsonSlurper().parse(file) as Map<*, *>)["features"] as List<*>
+        return features.map { feature ->
+            val properties = (feature as Map<*, *>)["properties"] as Map<*, *>
+            SourceSea(
+                id = (properties["ne_id"] as Number).toLong(),
+                name = properties["name_de"] as String? ?: "",
+                rings = polygons(feature["geometry"] as Map<*, *>).flatten().map(::simplified),
+            )
         }
     }
 
@@ -138,6 +154,7 @@ abstract class GeneratePlaceAssets : DefaultTask() {
     private companion object {
         const val PROVINCES_FILE = "ne_10m_admin_1_states_provinces.geojson"
         const val CITIES_FILE = "cities5000.zip"
+        const val SEAS_FILE = "ne_10m_geography_marine_polys.geojson"
         const val CITIES_ENTRY = "cities5000.txt"
         const val TOLERANCE_DEGREES = 0.01
         const val MIN_RING_POINTS = 4
@@ -202,6 +219,12 @@ abstract class GeneratePlaceAssets : DefaultTask() {
                     "https://download.geonames.org/export/dump/$CITIES_FILE",
                     "GeoNames dump 2026-12-31",
                     "cb97c3e5b88f711340e5a64f1f0092df8adbb63ce076ed89e7e5717adbea4a33",
+                ),
+                Source(
+                    SEAS_FILE,
+                    "https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/$SEAS_FILE",
+                    "Natural Earth v5.1.2",
+                    "53f865e8ffa966cdd402145c82c5cd14ee7ce974cd0eb9a3f59f03a4cfd2d66c",
                 ),
             )
     }

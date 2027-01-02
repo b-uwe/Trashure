@@ -2,21 +2,19 @@ package io.github.buwe.trashure.places
 
 /**
  * Where a photo was taken, as far as the place lists tell: its [country] (ISO 3166-1 alpha-2), [province]
- * (Natural Earth adm1 code) and [city] (GeoNames id), each null if unknown; or [atSea], then none of them.
+ * (Natural Earth adm1 code) and [city] (GeoNames id), each null if unknown; or [sea] (Natural Earth ne_id), then none
+ * of them.
  * Coordinates are never kept.
  */
 data class Place(
     val country: String? = null,
     val province: String? = null,
     val city: Long? = null,
-    val atSea: Boolean = false,
+    val sea: Long? = null,
 ) {
     companion object {
         /** A photo without location ("Ohne Ortsangabe"). */
         val NONE = Place()
-
-        /** A photo taken outside every province and its coast ("Auf See"). */
-        val AT_SEA = Place(atSea = true)
     }
 }
 
@@ -24,7 +22,7 @@ data class Place(
 sealed interface PlaceKey {
     fun matches(place: Place): Boolean
 
-    /** The key as text, read back by [of]; the codes of the place lists hold no tab or line break. */
+    /** The key as text, read back by [of]; the codes of the place lists hold no tab, line break, comma, ">" or ";". */
     val text: String
 
     /** A place that holds places one level below it: a country its provinces, a province its cities. */
@@ -72,11 +70,13 @@ sealed interface PlaceKey {
         override val text get() = OUTSIDE_CITIES + code
     }
 
-    /** "Auf See": the photos taken outside every province and its coast. */
-    data object AtSea : PlaceKey {
-        override fun matches(place: Place): Boolean = place.atSea
+    /** A sea or ocean ("Karibisches Meer"): the photos taken there, more than 3 km off every coast. */
+    data class Sea(
+        val id: Long,
+    ) : PlaceKey {
+        override fun matches(place: Place): Boolean = place.sea == id
 
-        override val text get() = AT_SEA
+        override val text get() = SEA + id
     }
 
     /** "Ohne Ortsangabe": the photos without any location. */
@@ -91,17 +91,17 @@ sealed interface PlaceKey {
         private const val PROVINCE = "P:"
         private const val CITY = "S:"
         private const val OUTSIDE_CITIES = "O:"
-        private const val AT_SEA = "SEA"
+        private const val SEA = "M:"
         private const val NO_LOCATION = "NONE"
 
         /** The key of [text]; throws [IllegalArgumentException] for a text no key gives. */
         fun of(text: String): PlaceKey =
             when {
-                text == AT_SEA -> AtSea
                 text == NO_LOCATION -> NoLocation
                 text.startsWith(COUNTRY) -> Country(text.removePrefix(COUNTRY))
                 text.startsWith(PROVINCE) -> Province(text.removePrefix(PROVINCE))
                 text.startsWith(OUTSIDE_CITIES) -> OutsideCities(text.removePrefix(OUTSIDE_CITIES))
+                text.startsWith(SEA) -> Sea(text.removePrefix(SEA).toLong())
                 // No other kind: the id of "S:id", or a NumberFormatException for anything else.
                 else -> City(text.substringAfter(CITY, missingDelimiterValue = "").toLong())
             }
@@ -110,6 +110,6 @@ sealed interface PlaceKey {
 
 /** Whether [key], the place of a photo taken at [place], lies inside this area, on any level below it. */
 fun PlaceKey.Area.holds(
-    key: PlaceKey?,
+    key: PlaceKey,
     place: Place,
 ): Boolean = generateSequence(below(place)) { (it as? PlaceKey.Area)?.below(place) }.any { it == key }

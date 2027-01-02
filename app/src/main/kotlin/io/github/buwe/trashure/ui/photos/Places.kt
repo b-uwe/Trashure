@@ -13,16 +13,16 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.triStateToggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.TriStateCheckbox
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -30,6 +30,8 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
@@ -42,23 +44,20 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.state.ToggleableState
 import android.net.Uri
 import io.github.buwe.trashure.R
 import io.github.buwe.trashure.photos.Decided
+import io.github.buwe.trashure.photos.Goal
 import io.github.buwe.trashure.photos.Photo
 import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.PlaceCount
-import io.github.buwe.trashure.photos.placeOf
+import io.github.buwe.trashure.photos.associateWithPlaceIn
 import io.github.buwe.trashure.photos.placesByOpen
-import io.github.buwe.trashure.places.Place
 import io.github.buwe.trashure.places.PlaceKey
 import io.github.buwe.trashure.places.PlaceNames
-import io.github.buwe.trashure.places.holds
 
 /** Test tag of "Ort wählen …" in the row "Wo?". */
 const val CHOOSE_PLACE_TAG = "choose_place"
@@ -87,6 +86,12 @@ val LocalPlaceNames = staticCompositionLocalOf { PlaceNames { null } }
 /** Has the names of the place lists loaded, once a screen shows a place they name. */
 val LocalNeedPlaceNames = staticCompositionLocalOf<() -> Unit> { {} }
 
+/** Test tag of the chip of the chosen places in the row "Wo?" of "Neues Ziel". */
+const val CHOSEN_PLACES_TAG = "chosen_places"
+
+/** Test tag of the line "Gewählt: … · N Fotos" above "Übernehmen" on "Wo?". */
+const val SELECTED_PLACES_TAG = "selected_places"
+
 /** Test tag of "Übernehmen" on "Wo?". */
 const val APPLY_PLACE_TAG = "apply_place"
 
@@ -95,24 +100,16 @@ fun placeOptionTag(key: PlaceKey?): String = if (key == null) "place_any" else "
 
 /**
  * One level of "Wo?": the [rows] of the places within the last area of [path], a country or a province, or of all
- * places; [chosen] marked, or the rows that hold it, as [chosenAt], the place of a photo there, tells. Tapping a row
- * hands it to [onChoose], its arrow › a country or province to [onDeeper].
+ * places; ticked as [selection] tells, and named by the rows that hold them. Tapping a row hands it to [onChoose],
+ * its arrow › a country or province to [onDeeper].
  */
 internal class PlaceList(
     val rows: List<PlaceCount>,
-    val chosen: PlaceKey?,
+    val selection: PlaceSelection,
     val path: List<PlaceKey.Area> = emptyList(),
-    val chosenAt: Place? = null,
     val onChoose: (PlaceKey) -> Unit = {},
     val onDeeper: (PlaceKey.Area) -> Unit = {},
-) {
-    /** Whether [row] holds [chosen] on a level below it, and so names it. */
-    fun holdsChosen(row: PlaceKey): Boolean =
-        row is PlaceKey.Area && chosenAt != null && row.holds(chosen, chosenAt)
-
-    /** The chosen place if no row on this level shows it, itself or by a row holding it; null otherwise. */
-    val unseen: PlaceKey? get() = chosen?.takeIf { rows.none { it.key == chosen || holdsChosen(it.key) } }
-}
+)
 
 /**
  * The row "Wo?" in "Neues Ziel": "Egal", the [chosen] place, "Ort wählen …"; once Android no longer asks
@@ -121,8 +118,9 @@ internal class PlaceList(
 @Composable
 internal fun PlaceRow(
     places: PlaceActions,
-    chosen: PlaceKey?,
-    onChoose: (PlaceKey?) -> Unit,
+    chosen: Set<PlaceKey>,
+    without: Map<PlaceKey, Set<PlaceKey>>,
+    onAny: () -> Unit,
 ) {
     Text(text = stringResource(R.string.new_goal_where), style = MaterialTheme.typography.titleSmall)
     val choice by places.choice.collectAsState()
@@ -136,17 +134,17 @@ internal fun PlaceRow(
     }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing))) {
         FilterChip(
-            selected = chosen == null,
-            onClick = { onChoose(null) },
+            selected = chosen.isEmpty(),
+            onClick = onAny,
             label = { Text(stringResource(R.string.new_goal_any_place)) },
             modifier = Modifier.testTag(placeOptionTag(null)),
         )
-        if (chosen != null) {
+        if (chosen.isNotEmpty()) {
             FilterChip(
                 selected = true,
                 onClick = {},
-                label = { Text(placeTitle(chosen)) },
-                modifier = Modifier.testTag(placeOptionTag(chosen)),
+                label = { Text(placesTitle(chosen, without)) },
+                modifier = Modifier.testTag(CHOSEN_PLACES_TAG),
             )
         }
         SuggestionChip(
@@ -159,9 +157,9 @@ internal fun PlaceRow(
 
 /**
  * "Wo?": while [PlaceActions.choice] is [PlaceChoice.Reading] the progress, once [PlaceChoice.Ready] the [list] to
- * choose one from, under the country it is in; "Übernehmen" calls [onApply]. The source of the place names stands
- * below the list. Back, by the arrow at the top or by Android's, calls [onBack]; "Nochmal versuchen" goes to
- * [places].
+ * tick places in, under the way to its level; above "Übernehmen", which calls [onApply], the places ticked and their
+ * [chosenPhotos] still to decide. The source of the place names stands below the list. Back, by the arrow at the top
+ * or by Android's, calls [onBack]; "Nochmal versuchen" goes to [places].
  */
 @Composable
 internal fun PlaceScreen(
@@ -169,6 +167,7 @@ internal fun PlaceScreen(
     list: PlaceList,
     onBack: () -> Unit,
     onApply: () -> Unit,
+    chosenPhotos: Int = 0,
 ) {
     BackHandler(onBack = onBack)
     val choice by places.choice.collectAsState()
@@ -191,11 +190,7 @@ internal fun PlaceScreen(
                 else -> stringResource(R.string.place_back_to, placeName(list.path[list.path.size - 2]))
             }
         ScreenHeader(title, back, onBack)
-        if (list.path.isNotEmpty()) {
-            // A chosen place no row on this level shows is named on the way, so "Übernehmen" never takes an unseen
-            // one.
-            PlaceCrumb(list.path, list.unseen)
-        }
+        if (list.path.isNotEmpty()) PlaceCrumb(list.path)
         Column(
             modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(dimensionResource(R.dimen.goals_spacing)),
@@ -208,27 +203,54 @@ internal fun PlaceScreen(
                         val area = row.key as? PlaceKey.Area
                         PlaceOption(
                             row = row,
-                            selected = row.key == list.chosen,
+                            state = list.selection.state(row.key, list.path),
                             onClick = { list.onChoose(row.key) },
                             onDeeper = area?.let { { list.onDeeper(it) } },
-                            chosenBelow =
-                                list.chosen?.takeIf { list.holdsChosen(row.key) }?.let { placeTitle(it, row.key) },
+                            hint = placeHint(list.selection, row.key),
                         )
                     }
             }
         }
-        Button(
-            onClick = onApply,
-            enabled = choice == PlaceChoice.Ready && list.chosen != null,
-            modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = dimensionResource(R.dimen.min_touch_target))
-                    .testTag(APPLY_PLACE_TAG),
-        ) {
-            Text(stringResource(R.string.place_apply))
-        }
+        PlaceApply(list.selection, chosenPhotos, enabled = choice == PlaceChoice.Ready, onApply)
         Text(text = stringResource(R.string.place_source), style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+/**
+ * "Gewählt: … · N Fotos", the places of [selection] and their [photos] still to decide, over "Übernehmen", which
+ * calls [onApply]; with none ticked, or while not [enabled], it is grey.
+ */
+@Composable
+private fun PlaceApply(
+    selection: PlaceSelection,
+    photos: Int,
+    enabled: Boolean,
+    onApply: () -> Unit,
+) {
+    val chosen = selection.chosen
+    if (chosen.isNotEmpty()) {
+        Text(
+            text =
+                pluralStringResource(
+                    R.plurals.place_selected,
+                    photos,
+                    placesTitle(chosen, selection.without),
+                    photos,
+                ),
+            style = MaterialTheme.typography.bodyMedium,
+            modifier = Modifier.testTag(SELECTED_PLACES_TAG),
+        )
+    }
+    Button(
+        onClick = onApply,
+        enabled = enabled && chosen.isNotEmpty(),
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = dimensionResource(R.dimen.min_touch_target))
+                .testTag(APPLY_PLACE_TAG),
+    ) {
+        Text(stringResource(R.string.place_apply))
     }
 }
 
@@ -264,17 +286,17 @@ private fun PlaceFailed(onRetry: () -> Unit) {
 }
 
 /**
- * One place with its photos still to decide, its circle on the left; the row is the touch target to choose it,
- * apart from the arrow › that [onDeeper] puts on the right. A place chosen inside it, [chosenBelow], shows as a
- * dash in the circle and by its name after the count.
+ * One place with its photos still to decide, its box on the left, ticked, empty or, for an area with places chosen
+ * inside or taken out, a dash, as [state] tells; the row is the touch target to tap it, apart from the arrow › that
+ * [onDeeper] puts on the right. The [hint] stands after the count.
  */
 @Composable
 private fun PlaceOption(
     row: PlaceCount,
-    selected: Boolean,
+    state: ToggleableState,
     onClick: () -> Unit,
     onDeeper: (() -> Unit)?,
-    chosenBelow: String?,
+    hint: PlaceHint?,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -283,33 +305,25 @@ private fun PlaceOption(
             Modifier
                 .fillMaxWidth()
                 .heightIn(min = dimensionResource(R.dimen.min_touch_target))
-                .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+                .triStateToggleable(state = state, role = Role.Checkbox, onClick = onClick)
                 .testTag(placeOptionTag(row.key)),
     ) {
-        if (chosenBelow == null) {
-            RadioButton(selected = selected, onClick = null)
-        } else {
-            // Read out by the row: "nicht ausgewählt" from its state, the place inside from the count.
-            Icon(
-                painter = painterResource(R.drawable.ic_radio_partial),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-            )
-        }
+        // Read out by the row: its state from the box (on, off or a dash), the places inside from the count.
+        TriStateCheckbox(state = state, onClick = null)
         val name = placeName(row.key)
         val open = pluralStringResource(R.plurals.place_open, row.open, row.open)
         Column(modifier = Modifier.weight(1f)) {
             Text(text = name, style = MaterialTheme.typography.bodyLarge)
-            if (chosenBelow == null) {
+            if (hint == null) {
                 Text(
                     text = open,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             } else {
-                val spoken = stringResource(R.string.place_chosen_below_spoken, open, chosenBelow)
+                val spoken = stringResource(hint.spoken, open, hint.names)
                 Text(
-                    text = stringResource(R.string.place_chosen_below, open, chosenBelow),
+                    text = stringResource(hint.shown, open, hint.names),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.semantics { contentDescription = spoken },
@@ -332,74 +346,101 @@ private fun PlaceOption(
     }
 }
 
-/**
- * The way to the level, the names of [path] ("Deutschland › Nordrhein-Westfalen"), and the chosen place no row on the
- * level shows, [unseen], after it ("ganz" an area on the way), read out as one sentence.
- */
+/** The way to the level, the names of [path] ("Deutschland › Nordrhein-Westfalen"), read out as one sentence. */
 @Composable
-private fun PlaceCrumb(
-    path: List<PlaceKey.Area>,
-    unseen: PlaceKey?,
-) {
+private fun PlaceCrumb(path: List<PlaceKey.Area>) {
     val names = path.map { placeName(it) }
     val name = names.drop(1).fold(names.first()) { way, next -> stringResource(R.string.place_path, way, next) }
-    // Read out as a sentence with commas: TalkBack would speak the arrows › and dots ·.
-    val spokenName =
+    // Read out as a sentence with commas: TalkBack would speak the arrows ›.
+    val spoken =
         names.drop(1).fold(names.first()) { way, next -> stringResource(R.string.place_path_spoken, way, next) }
-    val primary = MaterialTheme.colorScheme.primary
-    val chosenName =
-        unseen?.let {
-            if (it in path) stringResource(R.string.place_whole, placeName(it)) else placeTitle(it)
-        }
-    val chosen = chosenName?.let { stringResource(R.string.place_crumb_chosen, it) }
-    val spoken = chosenName?.let { stringResource(R.string.place_chosen_below_spoken, spokenName, it) } ?: spokenName
     Text(
-        text =
-            buildAnnotatedString {
-                append(name)
-                chosen?.let { withStyle(SpanStyle(color = primary)) { append(it) } }
-            },
+        text = name,
         style = MaterialTheme.typography.titleMedium,
         modifier = Modifier.testTag(PLACE_CRUMB_TAG).semantics { contentDescription = spoken },
     )
 }
 
 /**
- * "Wo?" over "Neues Ziel" for [photos] and [decided]: [place] marked until another is tapped; "Übernehmen" hands
- * the place tapped to [onApply] and leaves.
+ * The places of a goal as their texts: the [chosen] ones, in the order chosen, and the ones taken out of them,
+ * [without], each as the text of the area it is taken out of, [OWNER_SEPARATOR] and its own; as strings they last
+ * across process death.
+ */
+internal data class PlacesPicked(
+    val chosen: List<String> = emptyList(),
+    val without: List<String> = emptyList(),
+) {
+    companion object {
+        /** Keeps the places across process death as two lists of strings. */
+        const val OWNER_SEPARATOR = ">"
+
+        /** The places of [selection] as texts. */
+        fun of(selection: PlaceSelection) =
+            PlacesPicked(
+                selection.chosen.map(PlaceKey::text),
+                selection.without.flatMap { (area, out) -> out.map { area.text + OWNER_SEPARATOR + it.text } },
+            )
+
+        val Saver: Saver<PlacesPicked, Any> =
+            listSaver({ listOf(it.chosen, it.without) }, { PlacesPicked(it[0], it[1]) })
+    }
+
+    /** The goal with these places and nothing else chosen. */
+    val goal: Goal
+        get() =
+            Goal(
+                places = chosen.mapTo(LinkedHashSet(), PlaceKey::of),
+                without =
+                    without.groupBy(
+                        { PlaceKey.of(it.substringBefore(OWNER_SEPARATOR)) },
+                        { PlaceKey.of(it.substringAfter(OWNER_SEPARATOR)) },
+                    ).mapValues { it.value.toSet() },
+            )
+}
+
+/**
+ * "Wo?" over "Neues Ziel" for [photos] and [decided]: the places [ticked] as a tap on a row changes them, see
+ * [PlaceSelection.tap]; "Übernehmen" hands the places ticked to [onApply] and leaves.
  */
 @Composable
 internal fun PlacePicker(
     photos: List<Photo>,
     decided: Map<Uri, Decided>,
     places: PlaceActions,
-    place: String?,
-    onApply: (String?) -> Unit,
+    ticked: PlacesPicked,
+    onApply: (PlacesPicked) -> Unit,
 ) {
-    // A place and the areas on the path to the level shown as their texts: rememberSaveable keeps strings across
+    // The places and the areas on the path to the level shown as their texts: rememberSaveable keeps strings across
     // process death.
-    var picked by rememberSaveable { mutableStateOf(place) }
+    var picked by rememberSaveable(stateSaver = PlacesPicked.Saver) { mutableStateOf(ticked) }
     var areas by rememberSaveable { mutableStateOf(emptyList<String>()) }
     val path = areas.map(PlaceKey::of).filterIsInstance<PlaceKey.Area>()
     val within = path.lastOrNull()
-    val chosen = picked?.let(PlaceKey::of)
+    val goal = picked.goal
+    val selection =
+        remember(goal, photos) {
+            val places = goal.places + goal.without.values.flatten()
+            PlaceSelection(goal.places, goal.without, places.associateWithPlaceIn(photos))
+        }
     PlaceScreen(
         places = places,
         list =
             PlaceList(
                 rows = remember(photos, decided, within) { placesByOpen(photos, decided, within) },
-                chosen = chosen,
+                selection = selection,
                 path = path,
-                chosenAt = remember(chosen, photos) { placeOf(chosen, photos) },
-                onChoose = { picked = it.text },
+                onChoose = {
+                    picked = PlacesPicked.of(selection.tap(it, path))
+                },
                 onDeeper = { areas = areas + it.text },
             ),
         // One level up; from the top out of "Wo?".
         onBack = { if (areas.isEmpty()) places.leave() else areas = areas.dropLast(1) },
         onApply = {
-            // "Übernehmen" is only on with a place marked, so picked holds one here.
+            // "Übernehmen" is only on with a place ticked, so picked holds one here.
             onApply(picked)
             places.leave()
         },
+        chosenPhotos = remember(goal, photos, decided) { goal.open(photos, decided).size },
     )
 }

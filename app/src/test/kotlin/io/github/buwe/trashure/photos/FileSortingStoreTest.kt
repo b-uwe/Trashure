@@ -101,11 +101,26 @@ class FileSortingStoreTest {
                 Goal(setOf(UNNAMED_FOLDER)),
                 Goal(setOf(UNNAMED_FOLDER), YEARS),
                 // PR 14, item 1: Wo, at every level, alone and together with Was and Wann.
-                Goal(place = PlaceKey.Country("DE")),
-                Goal(setOf(ODD_FOLDER), YEARS, place = PlaceKey.Province("DEU-1572")),
-                Goal(place = PlaceKey.City(2_886_242L)),
-                Goal(place = PlaceKey.AtSea),
-                Goal(place = PlaceKey.NoLocation),
+                Goal(places = setOf(PlaceKey.Country("DE"))),
+                Goal(setOf(ODD_FOLDER), YEARS, places = setOf(PlaceKey.Province("DEU-1572"))),
+                Goal(places = setOf(PlaceKey.City(2_886_242L))),
+                Goal(places = setOf(PlaceKey.Sea(1L))),
+                Goal(places = setOf(PlaceKey.NoLocation)),
+                // PR 16, item 2 (page rev 1798851256-0da2), 9: several places, of every kind.
+                SEVERAL_PLACES,
+                // Item 2, 11: an area with the places taken out of it, alone and among other places, each
+                // area with its own.
+                Goal(
+                    places = setOf(PlaceKey.Country("DE")),
+                    without = mapOf(PlaceKey.Country("DE") to setOf(PlaceKey.City(2_886_242L))),
+                ),
+                SEVERAL_PLACES.copy(
+                    without =
+                        mapOf(
+                            PlaceKey.Country("DE") to setOf(PlaceKey.OutsideCities("DEU-1599"), PlaceKey.City(1L)),
+                            PlaceKey.Province("DEU-1572") to setOf(PlaceKey.City(2_946_447L)),
+                        ),
+                ),
             )
         goals.forEach { goal ->
             val saved =
@@ -119,6 +134,8 @@ class FileSortingStoreTest {
 
             assertEquals(goal.toString(), saved, store().load())
         }
+        // The first place chosen names the goal ("Hamburg und 3 weitere Orte"), so the order comes back too.
+        assertEquals(SEVERAL_PLACES.places.toList(), store().load().roundGoal?.places?.toList())
     }
 
     // PR 10, items 2 and 3 with many data: a goal of many folders, each named as the phone names it, tabs and
@@ -286,6 +303,23 @@ class FileSortingStoreTest {
         }
     }
 
+    // PR 16, item 2 (page rev 1798851256-0da2), 17: damaged places taken out of a goal are not half trusted either:
+    // one lost must never widen the goal to photos of a place taken out.
+    @Test
+    fun aDamagedPlaceTakenOutMeansNothingSorted() {
+        val germany = PlaceKey.Country("DE")
+        val goal = Goal(places = setOf(germany), without = mapOf(germany to setOf(PlaceKey.City(1L))))
+        store().save(sorting.copy(goals = listOf(SavedGoal(goal))))
+        val valid = file.readLines()
+        val goalLine = valid.indexOfFirst { it.startsWith("goal\t") }
+        for (field in listOf("C:DE>", "C:DE", "x>S:1", ">S:1", "C:DE>S:1,", ";;", "C:DE>S:1;C:DE>S:2")) {
+            val line = valid[goalLine].split("\t").toMutableList().apply { set(4, field) }.joinToString("\t")
+            file.writeText(valid.toMutableList().apply { set(goalLine, line) }.joinToString("\n"))
+
+            assertEquals(field, Sorting.EMPTY, store().load())
+        }
+    }
+
     // PR 11, item 2a: a damaged count of a goal is not half trusted either: it is no "0 von …".
     @Test
     fun aDamagedGoalCountMeansNothingSorted() {
@@ -371,6 +405,20 @@ class FileSortingStoreTest {
     }
 
     private companion object {
+        /** Several places, in the order chosen: neither sorted nor grouped by kind. */
+        val SEVERAL_PLACES =
+            Goal(
+                places =
+                    linkedSetOf(
+                        PlaceKey.City(2_886_242L),
+                        PlaceKey.Sea(1L),
+                        PlaceKey.Country("DE"),
+                        PlaceKey.NoLocation,
+                        PlaceKey.OutsideCities("DEU-1572"),
+                        PlaceKey.Province("DEU-1572"),
+                    ),
+            )
+
         /** Far more Trash carried over than one round holds. */
         const val MANY_CARRIED = 310
         const val PAUSED_ROUND = 10

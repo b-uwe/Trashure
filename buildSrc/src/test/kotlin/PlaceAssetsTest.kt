@@ -2,6 +2,7 @@ import io.github.buwe.trashure.places.LonLat
 import io.github.buwe.trashure.places.PlaceAssets
 import io.github.buwe.trashure.places.SourceCity
 import io.github.buwe.trashure.places.SourceProvince
+import io.github.buwe.trashure.places.SourceSea
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -86,6 +87,27 @@ class PlaceAssetsTest {
         )
     }
 
+    // PR 16, item 1 (page rev 1798851256-0da2), 1 and 4: one row per German name, North and South Atlantic as one; an
+    // area without a name is no row.
+    @Test
+    fun seasOfTheSameNameAreOneAndSeasWithoutANameNone() {
+        val seas =
+            listOf(
+                SourceSea(20, ATLANTIC, listOf(ring(0.0, 1.0))),
+                SourceSea(5, "", listOf(ring(2.0, 3.0))),
+                SourceSea(10, ATLANTIC, listOf(ring(4.0, 5.0))),
+                SourceSea(30, "Karibisches Meer", listOf(ring(6.0, 7.0))),
+            )
+
+        assertEquals(
+            mapOf(
+                10L to (ATLANTIC to setOf(ring(0.0, 1.0), ring(4.0, 5.0))),
+                30L to ("Karibisches Meer" to setOf(ring(6.0, 7.0))),
+            ),
+            PlaceAssets.joinSeas(seas).associate { it.id to (it.name to it.rings.toSet()) },
+        )
+    }
+
     private fun city(
         id: Long,
         at: LonLat,
@@ -94,6 +116,7 @@ class PlaceAssetsTest {
     ) = SourceCity(id = id, name = "City $id", countryIso2 = country, admin1Code = admin1Code, position = at)
 
     private companion object {
+        const val ATLANTIC = "Atlantischer Ozean"
         const val TOLERANCE = 0.01
         const val SMALL_BUMP = 0.001
         const val BIG_BUMP = 0.1

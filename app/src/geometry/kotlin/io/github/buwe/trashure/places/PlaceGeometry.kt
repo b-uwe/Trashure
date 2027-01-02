@@ -36,13 +36,22 @@ private fun List<List<LonLat>>.borderDistanceTo(point: LonLat): Double =
 
 /**
  * Kilometres from [point] to the nearest edge of these rings, on a plane laid flat at [point]'s latitude: a degree of
- * longitude shrinks with cos(latitude), so near the poles it is far less than a degree of latitude.
+ * longitude shrinks with cos(latitude), so near the poles it is far less than a degree of latitude; across the date
+ * line a point at 179.99° lies next to one at -179.99°.
  */
 fun List<List<LonLat>>.kmToBorder(point: LonLat): Double {
     val eastward = cos(Math.toRadians(point.lat))
-    val flat = map { ring -> ring.map { LonLat((it.lon - point.lon) * eastward, it.lat - point.lat) } }
+    val flat = map { ring -> ring.map { LonLat(lonDegreesTo(it.lon, point.lon) * eastward, it.lat - point.lat) } }
     return flat.borderDistanceTo(LonLat(0.0, 0.0)) * KM_PER_DEGREE
 }
+
+/** Degrees east from [from] to [lon] the short way round, -180 to 180: across the date line, not around the earth. */
+fun lonDegreesTo(
+    lon: Double,
+    from: Double,
+): Double = Math.IEEEremainder(lon - from, FULL_TURN)
+
+private const val FULL_TURN = 360.0
 
 private fun List<LonLat>.crossingsLeftOf(point: LonLat): Int =
     zipWithNext().count { (a, b) ->

@@ -8,8 +8,10 @@ import io.github.buwe.trashure.places.PlaceIndex
 import io.github.buwe.trashure.places.PlaceReader
 import io.github.buwe.trashure.places.TestCity
 import io.github.buwe.trashure.places.TestProvince
+import io.github.buwe.trashure.places.TestSea
 import io.github.buwe.trashure.places.cityList
 import io.github.buwe.trashure.places.provinceList
+import io.github.buwe.trashure.places.seaList
 import io.github.buwe.trashure.places.square
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -20,7 +22,7 @@ import java.io.IOException
 internal fun placeOf(id: Int): Place =
     when (id % 3) {
         0 -> GERMAN_PLACE
-        1 -> Place.AT_SEA
+        1 -> SEA_PLACE
         else -> Place.NONE
     }
 
@@ -28,6 +30,12 @@ internal fun placeOf(id: Int): Place =
 internal fun located(library: List<Photo>) = library.mapIndexed { id, shot -> shot.copy(place = placeOf(id)) }
 
 internal val GERMAN_PLACE = Place("DE", "DEU-1", null)
+
+/** The one sea of the place lists. */
+internal val SEA_PLACE = Place(sea = 1L)
+
+/** The German name of [SEA_PLACE] in the place lists. */
+internal const val SEA_NAME = "Karibisches Meer"
 
 /** A place in [GERMAN_PLACE]'s province, in its one city; [placeOf] never gives it. */
 internal val GERMAN_CITY_PLACE = Place("DE", "DEU-1", 7L)
@@ -62,7 +70,7 @@ internal fun placeReader(
             GERMAN_PLACE -> LonLat(0.5, 0.5)
             GERMAN_CITY_PLACE -> LonLat(0.2, 0.2)
             EGYPTIAN_PLACE -> LonLat(2.5, 0.5)
-            Place.AT_SEA -> LonLat(SEA, SEA)
+            SEA_PLACE -> LonLat(SEA, SEA)
             else -> null
         }
     },
@@ -72,7 +80,8 @@ internal fun placeReader(
         val germany = TestProvince("DEU-1", "DE", square(0.0, 0.0, 1.0, 1.0), name = GERMAN_PROVINCE)
         val egypt = TestProvince("EGY-1", "EG", square(2.0, 0.0, 3.0, 1.0), name = EGYPTIAN_PROVINCE)
         val city = TestCity(GERMAN_CITY_PLACE.city!!, "DEU-1", LonLat(0.2, 0.2), GERMAN_CITY)
-        PlaceIndex.load(provinceList(germany, egypt), cityList(city))
+        val sea = TestSea(SEA_PLACE.sea!!, square(SEA - 1, SEA - 1, SEA + 1, SEA + 1), name = SEA_NAME)
+        PlaceIndex.load(provinceList(germany, egypt), cityList(city), seaList(sea))
     },
     dispatcher,
 )

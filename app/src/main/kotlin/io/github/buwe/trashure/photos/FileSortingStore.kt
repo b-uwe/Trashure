@@ -14,8 +14,10 @@ import java.io.IOException
  *
  * Format: the first line is [Sorting.chosen]. Each goal follows in its order as a
  * [GOAL] line: after a tab the name of its [GoalSize], then its years joined by
- * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its place, empty for "Egal", then one field
- * per folder, none for "Alle", each name percent-encoded so
+ * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its places joined by [LIST_SEPARATOR], empty
+ * for "Egal", then per place with places taken out of it its text, [OWNER_SEPARATOR] and theirs joined by
+ * [LIST_SEPARATOR], these joined by [ENTRY_SEPARATOR], then one field per folder, none for "Alle", each
+ * name percent-encoded so
  * any name, even an empty one, keeps its tabs and line breaks; below it one "[GOAL_DONE] uri" line per photo
  * counted for it. The goal of the last round, if any, follows as a line of the same form led by [ROUND_GOAL]. A
  * [ROUND] line ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any,
@@ -79,8 +81,11 @@ class FileSortingStore(
     private companion object {
         const val GOAL = "goal"
         const val LIST_SEPARATOR = ","
-        const val GOAL_MIN_FIELDS = 4
+        const val OWNER_SEPARATOR = ">"
+        const val ENTRY_SEPARATOR = ";"
+        const val GOAL_MIN_FIELDS = 5
         const val GOAL_PLACE_FIELD = 3
+        const val GOAL_WITHOUT_FIELD = 4
         const val GOAL_DONE_FIELDS = 2
         const val ROUND_GOAL = "round-goal"
         const val ROUND = "round"
@@ -141,8 +146,17 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal, led by [kind]. */
         fun Goal.toLine(kind: String = GOAL): String =
-            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR), place?.text.orEmpty()) +
-                folders.map(Uri::encode))
+            (
+                listOf(
+                    kind,
+                    size.name,
+                    years.joinToString(LIST_SEPARATOR),
+                    places.joinToString(LIST_SEPARATOR, transform = PlaceKey::text),
+                    without.entries.joinToString(ENTRY_SEPARATOR) { (place, out) ->
+                        place.text + OWNER_SEPARATOR + out.joinToString(LIST_SEPARATOR, transform = PlaceKey::text)
+                    },
+                ) + folders.map(Uri::encode)
+            )
                 .joinToString(SEPARATOR)
 
         /** A photo of the round: its [record], then its year and folder, so a goal still knows it after a restart. */
@@ -239,12 +253,25 @@ class FileSortingStore(
         /** The goal these fields of a goal line hold, its kind first. */
         fun List<String>.toGoal(): Goal {
             require(size >= GOAL_MIN_FIELDS) { "Not a goal" }
-            val years = this[2].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
+
+            // The items of a list field toLine joins; none in an empty one.
+            fun String.items(separator: String = LIST_SEPARATOR): List<String> =
+                if (isEmpty()) emptyList() else split(separator)
+            val entries = this[GOAL_WITHOUT_FIELD].items(ENTRY_SEPARATOR)
+            val without =
+                entries.associate { entry ->
+                    // toLine writes a place only with places taken out of it, and each place once.
+                    val (place, out) = entry.split(OWNER_SEPARATOR).also { require(it.size == 2) { "Not a place" } }
+                    require(out.isNotEmpty()) { "Nothing taken out" }
+                    PlaceKey.of(place) to out.items().mapTo(LinkedHashSet(), PlaceKey::of)
+                }
+            require(without.size == entries.size) { "Place twice" }
             return Goal(
                 folders = drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
-                years = years.mapTo(LinkedHashSet(), String::toInt),
+                years = this[2].items().mapTo(LinkedHashSet(), String::toInt),
                 size = GoalSize.valueOf(this[1]),
-                place = this[GOAL_PLACE_FIELD].ifEmpty { null }?.let(PlaceKey::of),
+                places = this[GOAL_PLACE_FIELD].items().mapTo(LinkedHashSet(), PlaceKey::of),
+                without = without,
             )
         }
 
