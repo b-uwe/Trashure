@@ -14,6 +14,7 @@
     <dimen name="header_spacing">12dp</dimen>
     <dimen name="card_button_gap">16dp</dimen>
     <dimen name="goals_spacing">8dp</dimen>
+    <dimen name="place_option_gap">12dp</dimen>
     <!-- Below this room for "Meine Ziele" the start screen scrolls as a whole instead of keeping the card fixed. -->
     <dimen name="goals_min_height">120dp</dimen>
     <dimen name="goal_row_padding_start">16dp</dimen>

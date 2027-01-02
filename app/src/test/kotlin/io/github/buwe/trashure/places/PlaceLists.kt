@@ -7,6 +7,7 @@ internal class TestProvince(
     val code: String,
     val country: String,
     vararg val rings: List<LonLat>,
+    val name: String = "",
 )
 
 /** A city as the test writes it, in [province]. */
@@ -14,6 +15,7 @@ internal class TestCity(
     val id: Long,
     val province: String,
     val at: LonLat,
+    val name: String = "City $id",
 )
 
 /** The province list, written by the place generator itself. */
@@ -21,7 +23,7 @@ internal fun provinceList(vararg provinces: TestProvince): InputStream =
     PlaceAssets
         .encodeProvinces(
             provinces.map { province ->
-                SourceProvince(province.code, "", "", province.country, province.rings.toList())
+                SourceProvince(province.code, "", province.name, province.country, province.rings.toList())
             },
         ).inputStream()
 
@@ -29,7 +31,7 @@ internal fun provinceList(vararg provinces: TestProvince): InputStream =
 internal fun cityList(vararg cities: TestCity): InputStream =
     PlaceAssets
         .encodeCities(
-            cities.map { city -> SourceCity(city.id, "City ${city.id}", "", "", city.at) },
+            cities.map { city -> SourceCity(city.id, city.name, "", "", city.at) },
             cities.associate { city -> city.id to city.province },
         ).inputStream()
 

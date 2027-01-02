@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -93,20 +94,26 @@ fun PhotoAccessRoute(
         StorageFullScreen(onRetry = viewModel::retrySave)
         return
     }
-    BinnedHintBelow(binnedHint) {
-        PhotoAccessScreen(
-            state = state,
-            actions = actions,
-            granted = { photos ->
-                FirstRound(
-                    photos = photos,
-                    progress = Progress(decided, goals, chosen, roundGoal),
-                    rounds = Rounds(running = round, paused = paused),
-                    loader = thumbnailLoader,
-                    actions = roundActions,
-                )
-            },
-        )
+    val placeNames by viewModel.placeNames.names.collectAsState()
+    CompositionLocalProvider(
+        LocalPlaceNames provides placeNames,
+        LocalNeedPlaceNames provides viewModel.placeNames::need,
+    ) {
+        BinnedHintBelow(binnedHint) {
+            PhotoAccessScreen(
+                state = state,
+                actions = actions,
+                granted = { photos ->
+                    FirstRound(
+                        photos = photos,
+                        progress = Progress(decided, goals, chosen, roundGoal),
+                        rounds = Rounds(running = round, paused = paused),
+                        loader = thumbnailLoader,
+                        actions = roundActions,
+                    )
+                },
+            )
+        }
     }
 }
 

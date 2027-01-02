@@ -118,7 +118,7 @@ internal fun goalName(goal: Goal): String {
             else -> pluralStringResource(R.plurals.goal_more_folders, more, folders.first(), more)
         }
     val ofYears = yearsName(goal.years).takeIf { goal.years.isNotEmpty() }
-    val ofPlace = goal.place?.let { placeName(it) }
+    val ofPlace = goal.place?.let { placeTitle(it) }
     val ofSize = goal.size.goalName?.let { stringResource(it) }
     val parts = listOfNotNull(ofFolders, ofYears, ofPlace, ofSize)
     return if (parts.isEmpty()) {

@@ -15,7 +15,21 @@ import kotlin.math.hypot
 class PlaceIndex private constructor(
     private val provinces: List<Province>,
     private val citiesOf: Map<String, List<City>>,
-) {
+) : PlaceNames {
+    private val provinceNames = provinces.associate { it.code to it.name }
+    private val cityNames = citiesOf.values.flatten().associate { it.id to it.name }
+
+    /**
+     * The name of a province or city as the lists give it: a province's English or in the language of its country,
+     * a city's main name in GeoNames; null for any other place and one the lists do not know.
+     */
+    override fun name(key: PlaceKey): String? =
+        when (key) {
+            is PlaceKey.Province -> provinceNames[key.code]
+            is PlaceKey.City -> cityNames[key.id]
+            else -> null
+        }
+
     fun placeAt(point: LonLat): Place {
         val province =
             provinces.firstOrNull { it.box.reaches(point, 0.0) && it.rings.holds(point) }
@@ -47,6 +61,7 @@ class PlaceIndex private constructor(
     private class Province(
         val code: String,
         val country: String,
+        val name: String,
         val rings: List<List<LonLat>>,
     ) {
         val box = Box(rings.flatten())
@@ -54,6 +69,7 @@ class PlaceIndex private constructor(
 
     private class City(
         val id: Long,
+        val name: String,
         val at: LonLat,
     )
 
@@ -103,8 +119,8 @@ class PlaceIndex private constructor(
             return List(input.readVarint().toInt()) {
                 val code = input.readUTF()
                 val country = input.readUTF()
-                input.readUTF() // The name, not shown yet.
-                Province(code, country, List(input.readVarint().toInt()) { input.readRing() })
+                val name = input.readUTF()
+                Province(code, country, name, List(input.readVarint().toInt()) { input.readRing() })
             }
         }
 
@@ -114,8 +130,8 @@ class PlaceIndex private constructor(
                 List(input.readVarint().toInt()) {
                     val id = input.readVarint()
                     val province = input.readUTF()
-                    input.readUTF() // The name, not shown yet.
-                    province to City(id, LonLat(input.readVarint().degrees(), input.readVarint().degrees()))
+                    val name = input.readUTF()
+                    province to City(id, name, LonLat(input.readVarint().degrees(), input.readVarint().degrees()))
                 }
             return cities.groupBy({ it.first }, { it.second })
         }

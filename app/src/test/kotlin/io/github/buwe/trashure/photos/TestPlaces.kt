@@ -6,6 +6,7 @@ import io.github.buwe.trashure.places.PhotoPlaceStore
 import io.github.buwe.trashure.places.Place
 import io.github.buwe.trashure.places.PlaceIndex
 import io.github.buwe.trashure.places.PlaceReader
+import io.github.buwe.trashure.places.TestCity
 import io.github.buwe.trashure.places.TestProvince
 import io.github.buwe.trashure.places.cityList
 import io.github.buwe.trashure.places.provinceList
@@ -28,9 +29,25 @@ internal fun located(library: List<Photo>) = library.mapIndexed { id, shot -> sh
 
 internal val GERMAN_PLACE = Place("DE", "DEU-1", null)
 
+/** A place in [GERMAN_PLACE]'s province, in its one city; [placeOf] never gives it. */
+internal val GERMAN_CITY_PLACE = Place("DE", "DEU-1", 7L)
+
+/** The name of [GERMAN_CITY_PLACE]'s city in the place lists. */
+internal const val GERMAN_CITY = "Köln"
+
+/** A place abroad; the place lists know it, but [placeOf] never gives it. */
+internal val EGYPTIAN_PLACE = Place("EG", "EGY-1", null)
+
+/** The name of [GERMAN_PLACE]'s province in the place lists. */
+internal const val GERMAN_PROVINCE = "Nordrhein-Westfalen"
+
+/** The name of [EGYPTIAN_PLACE]'s province in the place lists. */
+internal const val EGYPTIAN_PROVINCE = "Rotes Meer"
+
 /**
  * Reads [where] each photo of [library] was taken, by its index, on [dispatcher], saving to [file]. The place lists
- * know only Germany ([GERMAN_PLACE]); what goes wrong, and when, says [trouble].
+ * know only [GERMAN_PLACE], [GERMAN_CITY_PLACE] (more than 25 km apart) and [EGYPTIAN_PLACE]; what goes wrong, and
+ * when, says [trouble].
  */
 internal fun placeReader(
     library: List<Photo>,
@@ -43,6 +60,8 @@ internal fun placeReader(
         if (trouble.refused) throw LocationRefused()
         when (where(library.indexOfFirst { it.uri == uri })) {
             GERMAN_PLACE -> LonLat(0.5, 0.5)
+            GERMAN_CITY_PLACE -> LonLat(0.2, 0.2)
+            EGYPTIAN_PLACE -> LonLat(2.5, 0.5)
             Place.AT_SEA -> LonLat(SEA, SEA)
             else -> null
         }
@@ -50,7 +69,10 @@ internal fun placeReader(
     PhotoPlaceStore(file),
     {
         if (trouble.listsBroken) throw IOException("asset")
-        PlaceIndex.load(provinceList(TestProvince("DEU-1", "DE", square(0.0, 0.0, 1.0, 1.0))), cityList())
+        val germany = TestProvince("DEU-1", "DE", square(0.0, 0.0, 1.0, 1.0), name = GERMAN_PROVINCE)
+        val egypt = TestProvince("EGY-1", "EG", square(2.0, 0.0, 3.0, 1.0), name = EGYPTIAN_PROVINCE)
+        val city = TestCity(GERMAN_CITY_PLACE.city!!, "DEU-1", LonLat(0.2, 0.2), GERMAN_CITY)
+        PlaceIndex.load(provinceList(germany, egypt), cityList(city))
     },
     dispatcher,
 )

@@ -27,18 +27,30 @@ sealed interface PlaceKey {
     /** The key as text, read back by [of]; the codes of the place lists hold no tab or line break. */
     val text: String
 
+    /** A place that holds places one level below it: a country its provinces, a province its cities. */
+    sealed interface Area : PlaceKey {
+        /** The place one level below this one that [place] lies in; null for a place outside this one. */
+        fun below(place: Place): PlaceKey?
+    }
+
     data class Country(
         val iso2: String,
-    ) : PlaceKey {
+    ) : Area {
         override fun matches(place: Place): Boolean = place.country == iso2
+
+        override fun below(place: Place): PlaceKey? = place.province?.takeIf { matches(place) }?.let(::Province)
 
         override val text get() = COUNTRY + iso2
     }
 
     data class Province(
         val code: String,
-    ) : PlaceKey {
+    ) : Area {
         override fun matches(place: Place): Boolean = place.province == code
+
+        /** The city of [place], or "Außerhalb der Städte" here for a place far from every city. */
+        override fun below(place: Place): PlaceKey? =
+            if (matches(place)) place.city?.let(::City) ?: OutsideCities(code) else null
 
         override val text get() = PROVINCE + code
     }
@@ -49,6 +61,15 @@ sealed interface PlaceKey {
         override fun matches(place: Place): Boolean = place.city == id
 
         override val text get() = CITY + id
+    }
+
+    /** "Außerhalb von Städten" in the province [code]: its photos taken far from every city. */
+    data class OutsideCities(
+        val code: String,
+    ) : PlaceKey {
+        override fun matches(place: Place): Boolean = place.province == code && place.city == null
+
+        override val text get() = OUTSIDE_CITIES + code
     }
 
     /** "Auf See": the photos taken outside every province and its coast. */
@@ -69,6 +90,7 @@ sealed interface PlaceKey {
         private const val COUNTRY = "C:"
         private const val PROVINCE = "P:"
         private const val CITY = "S:"
+        private const val OUTSIDE_CITIES = "O:"
         private const val AT_SEA = "SEA"
         private const val NO_LOCATION = "NONE"
 
@@ -79,8 +101,15 @@ sealed interface PlaceKey {
                 text == NO_LOCATION -> NoLocation
                 text.startsWith(COUNTRY) -> Country(text.removePrefix(COUNTRY))
                 text.startsWith(PROVINCE) -> Province(text.removePrefix(PROVINCE))
+                text.startsWith(OUTSIDE_CITIES) -> OutsideCities(text.removePrefix(OUTSIDE_CITIES))
                 // No other kind: the id of "S:id", or a NumberFormatException for anything else.
                 else -> City(text.substringAfter(CITY, missingDelimiterValue = "").toLong())
             }
     }
 }
+
+/** Whether [key], the place of a photo taken at [place], lies inside this area, on any level below it. */
+fun PlaceKey.Area.holds(
+    key: PlaceKey?,
+    place: Place,
+): Boolean = generateSequence(below(place)) { (it as? PlaceKey.Area)?.below(place) }.any { it == key }

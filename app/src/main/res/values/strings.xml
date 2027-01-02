@@ -109,6 +109,14 @@
     <string name="place_names_language">de</string>
     <string name="place_title">Wo?</string>
     <string name="place_back">Zurück zu Neues Ziel</string>
+    <string name="place_back_countries">Zurück zu allen Ländern</string>
+    <string name="place_deeper">Gebiete in %1$s</string>
+    <string name="place_deeper_cities">Städte in %1$s</string>
+    <string name="place_back_to">Zurück zu %1$s</string>
+    <string name="place_path">%1$s › %2$s</string>
+    <string name="place_path_spoken">%1$s, %2$s</string>
+    <string name="place_outside_cities">Außerhalb der Städte</string>
+    <string name="place_outside_cities_of">%1$s, außerhalb der Städte</string>
     <string name="place_reading">Die App liest einmal die Aufnahmeorte aus deinen Fotos.</string>
     <plurals name="place_progress">
         <item quantity="one">%1$d von %2$d Foto gelesen</item>
@@ -122,6 +130,10 @@
         <item quantity="one">%d Foto</item>
         <item quantity="other">%d Fotos</item>
     </plurals>
+    <string name="place_chosen_below">%1$s · Gewählt: %2$s</string>
+    <string name="place_chosen_below_spoken">%1$s, gewählt: %2$s</string>
+    <string name="place_whole">ganz %1$s</string>
+    <string name="place_crumb_chosen">" · Gewählt: %1$s"</string>
     <string name="place_apply">Übernehmen</string>
     <string name="place_source">Ortsnamen: GeoNames (geonames.org), CC BY 4.0, gekürzt · Meere: Natural Earth</string>
     <plurals name="goal_progress">

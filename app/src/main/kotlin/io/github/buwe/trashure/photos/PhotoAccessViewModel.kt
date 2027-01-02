@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import io.github.buwe.trashure.places.Place
+import io.github.buwe.trashure.places.PlaceNameLoader
 import io.github.buwe.trashure.places.PlaceReader
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Job
@@ -70,6 +71,9 @@ class PhotoAccessViewModel(
 
     /** What "Wo?" shows; the photos of [PhotoAccessState.Granted] carry every place read so far. */
     val places: StateFlow<PlaceChoice> = placeSteps.choice
+
+    /** The names of the places, loaded once a screen shows one of them. */
+    val placeNames = PlaceNameLoader(placeReader, viewModelScope)
 
     private fun shownPhotos(): List<Photo> = (state.value as? PhotoAccessState.Granted)?.photos.orEmpty()
 
