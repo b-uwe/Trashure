@@ -14,8 +14,8 @@ import java.io.IOException
  *
  * Format: the first line is [Sorting.chosen]. Each goal follows in its order as a
  * [GOAL] line: after a tab the name of its [GoalSize], then its years joined by
- * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its place, empty for "Egal", then one field
- * per folder, none for "Alle", each name percent-encoded so
+ * [LIST_SEPARATOR], empty for "Egal", then the [PlaceKey.text] of its places joined by [LIST_SEPARATOR], empty
+ * for "Egal", then one field per folder, none for "Alle", each name percent-encoded so
  * any name, even an empty one, keeps its tabs and line breaks; below it one "[GOAL_DONE] uri" line per photo
  * counted for it. The goal of the last round, if any, follows as a line of the same form led by [ROUND_GOAL]. A
  * [ROUND] line ([PAUSED] once paused) follows if a round is in progress, then the goal it was started for, if any,

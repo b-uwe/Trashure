@@ -13,9 +13,8 @@ data class PlaceCount(
 /**
  * The rows of "Wo?": every country with photos, the one with the most photos still to decide first and at a tie
  * the one met first in [photos], then each sea with photos ordered the same way, then "Ohne Ortsangabe" if any photo
- * is there; [within] a country
- * or province the places one level below it with photos, ordered the same way, a province's "Außerhalb der Städte"
- * last. Photos whose place is not read yet count nowhere.
+ * is there; [within] a country or province the places one level below it with photos, ordered the same way, a
+ * province's "Außerhalb der Städte" last. Photos whose place is not read yet count nowhere.
  */
 fun placesByOpen(
     photos: List<Photo>,
