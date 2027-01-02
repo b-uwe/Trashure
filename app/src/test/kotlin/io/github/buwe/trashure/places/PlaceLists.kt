@@ -18,6 +18,13 @@ internal class TestCity(
     val name: String = "City $id",
 )
 
+/** A sea as the test writes it: [rings] in the even-odd rule, named as the app shows it. */
+internal class TestSea(
+    val id: Long,
+    vararg val rings: List<LonLat>,
+    val name: String = "Sea $id",
+)
+
 /** The province list, written by the place generator itself. */
 internal fun provinceList(vararg provinces: TestProvince): InputStream =
     PlaceAssets
@@ -34,6 +41,10 @@ internal fun cityList(vararg cities: TestCity): InputStream =
             cities.map { city -> SourceCity(city.id, city.name, "", "", city.at) },
             cities.associate { city -> city.id to city.province },
         ).inputStream()
+
+/** The sea list, written by the place generator itself. */
+internal fun seaList(vararg seas: TestSea): InputStream =
+    PlaceAssets.encodeSeas(seas.map { sea -> SourceSea(sea.id, sea.name, sea.rings.toList()) }).inputStream()
 
 /** The square ring from ([west], [south]) to ([east], [north]), closed. */
 internal fun square(

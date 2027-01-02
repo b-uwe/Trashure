@@ -29,6 +29,16 @@ data class SourceProvince(
 )
 
 /**
+ * A sea from Natural Earth's marine areas; [id] is its ne_id, [name] its German name, empty if it has none.
+ * [rings] follow the even-odd rule like a province's.
+ */
+data class SourceSea(
+    val id: Long,
+    val name: String,
+    val rings: List<List<LonLat>>,
+)
+
+/**
  * Turns the GeoNames and Natural Earth dumps into the compact place lists of the app.
  *
  * Both lists are written sorted by their source ids, so the same sources always give the same bytes.
@@ -85,6 +95,29 @@ object PlaceAssets {
                 province?.let { city.id to it.code }
             }.toMap()
     }
+
+    /**
+     * The seas as the app lists them: one per German name, the parts of the same name (North and South Atlantic)
+     * joined under the smallest id; parts without a name are left out, their photos go to the nearest sea.
+     */
+    fun joinSeas(seas: List<SourceSea>): List<SourceSea> =
+        seas
+            .filter { it.name.isNotEmpty() }
+            .groupBy { it.name }
+            .map { (name, parts) -> SourceSea(parts.minOf { it.id }, name, parts.flatMap { it.rings }) }
+
+    /** The sea list as bytes, sorted by id, deterministic. */
+    fun encodeSeas(seas: List<SourceSea>): ByteArray =
+        encode { out ->
+            val sorted = seas.sortedBy { it.id }
+            out.writeVarint(sorted.size.toLong())
+            sorted.forEach { sea ->
+                out.writeVarint(sea.id)
+                out.writeUTF(sea.name)
+                out.writeVarint(sea.rings.size.toLong())
+                sea.rings.forEach { ring -> out.writeRing(ring) }
+            }
+        }
 
     /** The province list as bytes, sorted by code, deterministic. */
     fun encodeProvinces(provinces: List<SourceProvince>): ByteArray =

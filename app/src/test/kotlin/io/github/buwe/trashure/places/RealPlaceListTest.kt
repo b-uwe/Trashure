@@ -76,7 +76,25 @@ class RealPlaceListTest {
         assertEquals(null, index.name(PlaceKey.City(0)))
     }
 
+    // PR 16, item 1 (page rev 1798851256-0da2), 1, 4 and 6: off the coast a photo lies in its sea, named in German;
+    // the Atlantic north and south of the equator is one sea.
+    @Test
+    fun photosAtSeaLieInTheirSeaByItsGermanName() {
+        val names = SEAS.mapValues { (_, point) -> index.placeAt(point).sea?.let { index.name(PlaceKey.Sea(it)) } }
+
+        assertEquals(SEAS.keys.associateWith { it.substringBefore(",") }, names)
+        val atlantic = SEAS.filterKeys { it.startsWith("Atlantischer") }.values.map(index::placeAt)
+        assertEquals(1, atlantic.distinct().size)
+    }
+
     private companion object {
+        val SEAS =
+            mapOf(
+                "Karibisches Meer" to LonLat(-75.0, 15.0),
+                "Atlantischer Ozean, Nord" to LonLat(-30.0, 45.0),
+                "Atlantischer Ozean, Süd" to LonLat(-15.0, -30.0),
+            )
+
         val POINTS =
             mapOf(
                 "Weiße Wüste" to LonLat(28.12, 27.35),

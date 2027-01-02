@@ -36,6 +36,8 @@ import io.github.buwe.trashure.photos.PhotoAccessViewModel
 import io.github.buwe.trashure.photos.PlaceChoice
 import io.github.buwe.trashure.photos.PlaceCount
 import io.github.buwe.trashure.photos.RecordingPhotoTrash
+import io.github.buwe.trashure.photos.SEA_NAME
+import io.github.buwe.trashure.photos.SEA_PLACE
 import io.github.buwe.trashure.photos.photo
 import io.github.buwe.trashure.photos.placeReader
 import io.github.buwe.trashure.places.Place
@@ -87,7 +89,7 @@ class PlaceGoalScreenTest {
         when (id) {
             abroad -> EGYPTIAN_PLACE
             inCity -> GERMAN_CITY_PLACE
-            SEA_PHOTO -> Place.AT_SEA
+            SEA_PHOTO -> SEA_PLACE
             UNKNOWN_PHOTO -> Place.NONE
             else -> GERMAN_PLACE
         }
@@ -148,7 +150,7 @@ class PlaceGoalScreenTest {
         val germany = placeOptionTag(PlaceKey.Country("DE"))
         rule.onNodeWithTag(germany).assert(hasText(GERMANY, substring = true))
         rule.onNodeWithTag(germany).assert(hasText(IN_GERMANY.size.toString(), substring = true))
-        rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertExists()
+        rule.onNodeWithTag(placeOptionTag(SEA)).assert(hasText(SEA_NAME, substring = true))
         rule.onNodeWithTag(placeOptionTag(PlaceKey.NoLocation)).assertExists()
         tapTag(germany)
         rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
@@ -193,14 +195,15 @@ class PlaceGoalScreenTest {
         tapTag(NEW_GOAL_TAG)
         tapTag(CHOOSE_PLACE_TAG)
         android(granted = true)
-        rule.onNodeWithTag(placeDeeperTag(PlaceKey.AtSea)).assertDoesNotExist()
+        // PR 16, item 1 (page rev 1798851256-0da2), 2: a sea has no arrow.
+        rule.onNodeWithTag(placeDeeperTag(SEA)).assertDoesNotExist()
         rule.onNodeWithTag(placeDeeperTag(PlaceKey.NoLocation)).assertDoesNotExist()
 
         tapTag(placeDeeperTag(GERMANY_KEY))
         restoration.emulateSavedInstanceStateRestore()
         rule.onNodeWithTag(PLACE_CRUMB_TAG).assert(hasText(GERMANY))
         rule.onNodeWithTag(placeOptionTag(GERMANY_KEY)).assertDoesNotExist()
-        rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertDoesNotExist()
+        rule.onNodeWithTag(placeOptionTag(SEA)).assertDoesNotExist()
         rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(PROVINCE_NAME, substring = true))
         rule.onNodeWithTag(placeOptionTag(PROVINCE)).assert(hasText(IN_GERMANY.size.toString(), substring = true))
 
@@ -297,12 +300,15 @@ class PlaceGoalScreenTest {
         rule.onNodeWithTag(PLACE_CRUMB_TAG).assertDoesNotExist()
         germanyShowsTheProvince(true)
 
-        tapTag(placeOptionTag(PlaceKey.AtSea))
-        rule.onNodeWithTag(placeOptionTag(PlaceKey.AtSea)).assertIsSelected()
+        tapTag(placeOptionTag(SEA))
+        rule.onNodeWithTag(placeOptionTag(SEA)).assertIsSelected()
         germanyShowsTheProvince(false)
         rule.onNodeWithTag(APPLY_PLACE_TAG).performClick()
         rule.waitForIdle()
         countShows(1)
+        // PR 16, item 1 (page rev 1798851256-0da2), 3: the sea names "Wo?" and the goal.
+        rule.onNodeWithTag(placeOptionTag(SEA)).assert(hasText(SEA_NAME, substring = true))
+        rule.onNodeWithTag(GOAL_NAME_TAG).assert(hasText(SEA_NAME, substring = true))
     }
 
     // PR 15, item 1 (page rev 1798722294-9dfa), picture H: with the whole country chosen, its provinces name that
@@ -504,6 +510,7 @@ class PlaceGoalScreenTest {
         const val PHOTOS = 6
         const val CAMERA_PHOTOS = 4
         const val SEA_PHOTO = 3
+        val SEA = PlaceKey.Sea(SEA_PLACE.sea!!)
         const val UNKNOWN_PHOTO = 4
         const val DONE = 2
         const val CAMERA = "Camera"

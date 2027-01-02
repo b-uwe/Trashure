@@ -12,7 +12,8 @@ data class PlaceCount(
 
 /**
  * The rows of "Wo?": every country with photos, the one with the most photos still to decide first and at a tie
- * the one met first in [photos], then "Auf See" and "Ohne Ortsangabe" if any photo is there; [within] a country
+ * the one met first in [photos], then each sea with photos ordered the same way, then "Ohne Ortsangabe" if any photo
+ * is there; [within] a country
  * or province the places one level below it with photos, ordered the same way, a province's "Außerhalb der Städte"
  * last. Photos whose place is not read yet count nowhere.
  */
@@ -25,10 +26,11 @@ fun placesByOpen(
     val keys = photos.mapNotNull { it.place?.let(row) }.distinct()
     val open = Goal().open(photos, decided).mapNotNull { it.place?.let(row) }.groupingBy { it }.eachCount()
     fun counted(rows: List<PlaceKey>) = rows.map { key -> PlaceCount(key, open[key] ?: 0) }
+    fun byOpen(rows: List<PlaceKey>) = counted(rows).sortedByDescending { it.open }
 
-    val elsewhere = (listOf(PlaceKey.AtSea, PlaceKey.NoLocation) + keys.filterIsInstance<PlaceKey.OutsideCities>())
-    val last = elsewhere.filter { it in keys }
-    return counted(keys - last.toSet()).sortedByDescending { it.open } + counted(last)
+    val seas = keys.filterIsInstance<PlaceKey.Sea>()
+    val last = (listOf(PlaceKey.NoLocation) + keys.filterIsInstance<PlaceKey.OutsideCities>()).filter { it in keys }
+    return byOpen(keys - seas.toSet() - last.toSet()) + byOpen(seas) + counted(last)
 }
 
 /** The place of a photo in [photos] that [key] takes, to mark the rows above it on "Wo?"; null if none. */
@@ -42,6 +44,6 @@ private val Place.row: PlaceKey
     get() =
         when {
             country != null -> PlaceKey.Country(country)
-            atSea -> PlaceKey.AtSea
+            sea != null -> PlaceKey.Sea(sea)
             else -> PlaceKey.NoLocation
         }

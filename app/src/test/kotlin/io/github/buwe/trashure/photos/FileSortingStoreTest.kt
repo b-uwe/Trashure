@@ -104,7 +104,7 @@ class FileSortingStoreTest {
                 Goal(place = PlaceKey.Country("DE")),
                 Goal(setOf(ODD_FOLDER), YEARS, place = PlaceKey.Province("DEU-1572")),
                 Goal(place = PlaceKey.City(2_886_242L)),
-                Goal(place = PlaceKey.AtSea),
+                Goal(place = PlaceKey.Sea(1L)),
                 Goal(place = PlaceKey.NoLocation),
             )
         goals.forEach { goal ->

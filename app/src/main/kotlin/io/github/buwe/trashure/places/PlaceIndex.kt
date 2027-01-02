@@ -10,23 +10,27 @@ import kotlin.math.hypot
  * The place lists of the app (assets/places) in memory: tells the [Place] of a point. A point inside a province's
  * border gets that province and its country; one outside every border gets the province of the nearest border up
  * to [COAST_KM] away. Its city is the nearest one of that province up to [CITY_KM] away, else none ("Außerhalb der
- * Städte"). Any other point is [Place.AT_SEA]. Distances are kilometres on the spot, so they hold far north as well.
+ * Städte"). Any other point lies in the sea whose border holds it, else in the nearest sea. Distances are kilometres on
+ * the spot, so they hold far north as well, and reach across the date line.
  */
 class PlaceIndex private constructor(
     private val provinces: List<Province>,
     private val citiesOf: Map<String, List<City>>,
+    private val seas: List<Sea>,
 ) : PlaceNames {
     private val provinceNames = provinces.associate { it.code to it.name }
     private val cityNames = citiesOf.values.flatten().associate { it.id to it.name }
+    private val seaNames = seas.associate { it.id to it.name }
 
     /**
      * The name of a province or city as the lists give it: a province's English or in the language of its country,
-     * a city's main name in GeoNames; null for any other place and one the lists do not know.
+     * a city's main name in GeoNames, a sea's German name; null for any other place and one the lists do not know.
      */
     override fun name(key: PlaceKey): String? =
         when (key) {
             is PlaceKey.Province -> provinceNames[key.code]
             is PlaceKey.City -> cityNames[key.id]
+            is PlaceKey.Sea -> seaNames[key.id]
             else -> null
         }
 
@@ -34,9 +38,14 @@ class PlaceIndex private constructor(
         val province =
             provinces.firstOrNull { it.box.reaches(point, 0.0) && it.rings.holds(point) }
                 ?: nearestCoast(point)
-                ?: return Place.AT_SEA
+                ?: return Place(sea = seaAt(point).id)
         return Place(province.country, province.code, nearestCity(province.code, point))
     }
+
+    /** The sea whose border holds [point], else the nearest; the lists always hold seas. */
+    private fun seaAt(point: LonLat): Sea =
+        seas.firstOrNull { it.box.reaches(point, 0.0) && it.rings.holds(point) }
+            ?: seas.minBy { it.rings.kmToBorder(point) }
 
     /** The province whose border is nearest to [point], up to [COAST_KM]; the first listed of equals. */
     private fun nearestCoast(point: LonLat): Province? =
@@ -67,6 +76,14 @@ class PlaceIndex private constructor(
         val box = Box(rings.flatten())
     }
 
+    private class Sea(
+        val id: Long,
+        val name: String,
+        val rings: List<List<LonLat>>,
+    ) {
+        val box = Box(rings.flatten())
+    }
+
     private class City(
         val id: Long,
         val name: String,
@@ -82,20 +99,25 @@ class PlaceIndex private constructor(
         private val south = points.map { it.lat }.min()
         private val north = points.map { it.lat }.max()
 
-        /** Whether [point] lies in this box widened by [km] on every side. */
+        /** Whether [point] lies in this box widened by [km] on every side, also across the date line. */
         fun reaches(
             point: LonLat,
             km: Double,
         ): Boolean {
             val northward = km / KM_PER_DEGREE
             val eastward = northward / cos(Math.toRadians(point.lat))
-            return point.lat in south - northward..north + northward && point.lon in west - eastward..east + eastward
+            val lons = west - eastward..east + eastward
+            return point.lat in south - northward..north + northward &&
+                TURNS.any { turn -> point.lon + turn in lons }
         }
     }
 
     companion object {
         const val COAST_KM = 3.0
         const val CITY_KM = 25.0
+
+        /** The same longitude one turn west, as is, and one turn east. */
+        private val TURNS = listOf(-360.0, 0.0, 360.0)
         private const val STEPS_PER_DEGREE = 1_000.0
         private const val BITS_PER_BYTE = 7
         private const val LOW_BITS = 0x7F
@@ -108,11 +130,22 @@ class PlaceIndex private constructor(
         fun load(
             provinces: InputStream,
             cities: InputStream,
+            seas: InputStream,
         ): PlaceIndex =
             PlaceIndex(
                 readProvinces(DataInputStream(BufferedInputStream(provinces))),
                 readCities(DataInputStream(BufferedInputStream(cities))),
+                readSeas(DataInputStream(BufferedInputStream(seas))),
             )
+
+        private fun readSeas(input: DataInputStream): List<Sea> {
+            input.readVarint() // The format.
+            return List(input.readVarint().toInt()) {
+                val id = input.readVarint()
+                val name = input.readUTF()
+                Sea(id, name, List(input.readVarint().toInt()) { input.readRing() })
+            }
+        }
 
         private fun readProvinces(input: DataInputStream): List<Province> {
             input.readVarint() // The format.
@@ -163,6 +196,6 @@ class PlaceIndex private constructor(
 
         /** Kilometres from this point to [other], on the same plane as [kmToBorder]. */
         private fun LonLat.kmTo(other: LonLat): Double =
-            hypot((other.lon - lon) * cos(Math.toRadians(lat)), other.lat - lat) * KM_PER_DEGREE
+            hypot(lonDegreesTo(other.lon, lon) * cos(Math.toRadians(lat)), other.lat - lat) * KM_PER_DEGREE
     }
 }

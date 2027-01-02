@@ -124,7 +124,6 @@
     </plurals>
     <string name="place_failed">Die Aufnahmeorte konnten nicht gelesen werden.</string>
     <string name="place_retry">Nochmal versuchen</string>
-    <string name="place_at_sea">Auf See</string>
     <string name="place_no_location">Ohne Ortsangabe</string>
     <plurals name="place_open">
         <item quantity="one">%d Foto</item>

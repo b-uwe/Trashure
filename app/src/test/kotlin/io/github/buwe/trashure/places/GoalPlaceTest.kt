@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
  */
 @RunWith(AndroidJUnit4::class)
 class GoalPlaceTest {
-    // Ids 0..6: Köln, Bonn (same province), outside its cities, Aqaba, no place, not read yet, at sea.
+    // Ids 0..7: Köln, Bonn (same province), outside its cities, Aqaba, no place, not read yet, two seas.
     private val library =
         listOf(
             Place(DE, NRW, KOELN),
@@ -26,7 +26,8 @@ class GoalPlaceTest {
             Place(JO, AQABA_PROVINCE, AQABA),
             Place.NONE,
             null,
-            Place.AT_SEA,
+            Place(sea = CARIBBEAN),
+            Place(sea = ATLANTIC),
         ).mapIndexed { id, place -> photo(id).copy(place = place) }
 
     private fun ids(goal: Goal) = library.indices.filter { id -> goal.matches(library[id]) }
@@ -40,10 +41,12 @@ class GoalPlaceTest {
         assertEquals(emptyList<Int>(), ids(Goal(place = PlaceKey.Province("JOR-1"))))
     }
 
-    // PR 14, item 1: "Auf See" and "Ohne Ortsangabe" are never mixed up, and no country takes either.
+    // PR 14, item 1: the sea and "Ohne Ortsangabe" are never mixed up, and no country takes either.
+    // PR 16, item 1 (page rev 1798851256-0da2), 5: a sea takes neither a photo on land nor one of another sea.
     @Test
-    fun theSeaAndNoLocationAreEachTheirOwnPlace() {
-        assertEquals(listOf(6), ids(Goal(place = PlaceKey.AtSea)))
+    fun eachSeaAndNoLocationAreEachTheirOwnPlace() {
+        assertEquals(listOf(6), ids(Goal(place = PlaceKey.Sea(CARIBBEAN))))
+        assertEquals(listOf(7), ids(Goal(place = PlaceKey.Sea(ATLANTIC))))
         assertEquals(listOf(4), ids(Goal(place = PlaceKey.NoLocation)))
     }
 
@@ -73,6 +76,8 @@ class GoalPlaceTest {
         const val KOELN = 2_886_242L
         const val BONN = 2_946_447L
         const val AQABA = 250_774L
+        const val CARIBBEAN = 1L
+        const val ATLANTIC = 2L
         const val CAMERA = "Camera"
         const val YEAR = 2024
     }

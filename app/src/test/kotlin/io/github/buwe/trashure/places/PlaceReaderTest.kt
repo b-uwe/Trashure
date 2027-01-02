@@ -58,7 +58,7 @@ class PlaceReaderTest {
         when {
             id == 1 -> Place.NONE
             id % 3 == 0 -> Place("AA", "AA-1", null)
-            else -> Place.AT_SEA
+            else -> Place(sea = OCEAN)
         }
 
     /** Every photo asked for, on the thread it was asked on. */
@@ -76,7 +76,11 @@ class PlaceReaderTest {
 
     /** The lists of [lists], loaded on whichever thread asks. */
     private fun anyThreadLists() =
-        PlaceIndex.load(provinceList(TestProvince("AA-1", "AA", square(0.0, 0.0, 1.0, 1.0), name = NAME)), cityList())
+        PlaceIndex.load(
+            provinceList(TestProvince("AA-1", "AA", square(0.0, 0.0, 1.0, 1.0), name = NAME)),
+            cityList(),
+            seaList(TestSea(OCEAN, square(2.0, 2.0, 80.0, 80.0))),
+        )
 
     /** A fresh reader on the same file, as after a restart. */
     private fun reader(
@@ -258,6 +262,7 @@ class PlaceReaderTest {
         const val SAVED = PlaceReader.BATCH * 2
         const val DIES_AT = SAVED + 20
         const val SEA = 50.0
+        const val OCEAN = 1L
         const val REFUSED_FROM = PlaceReader.BATCH + 20
 
         // Coroutine debug mode (on under -ea) adds " @coroutine#N" to the thread's name.

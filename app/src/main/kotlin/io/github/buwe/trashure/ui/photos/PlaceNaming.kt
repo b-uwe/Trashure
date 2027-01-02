@@ -8,8 +8,8 @@ import io.github.buwe.trashure.places.PlaceKey
 import java.util.Locale
 
 /**
- * The place as the user sees it: a country by its name in the language of the app, "Auf See", "Ohne Ortsangabe",
- * "Außerhalb der Städte", any other by its name in [LocalPlaceNames].
+ * The place as the user sees it: a country by its name in the language of the app, "Ohne Ortsangabe", "Außerhalb der
+ * Städte", any other (province, city, sea) by its name in [LocalPlaceNames].
  */
 @Composable
 internal fun placeName(key: PlaceKey): String =
@@ -20,7 +20,6 @@ internal fun placeName(key: PlaceKey): String =
                 .setRegion(key.iso2)
                 .build()
                 .getDisplayCountry(Locale.forLanguageTag(stringResource(R.string.place_names_language)))
-        PlaceKey.AtSea -> stringResource(R.string.place_at_sea)
         PlaceKey.NoLocation -> stringResource(R.string.place_no_location)
         is PlaceKey.OutsideCities -> stringResource(R.string.place_outside_cities)
         else -> {
