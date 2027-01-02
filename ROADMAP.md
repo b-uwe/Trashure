@@ -21,8 +21,9 @@ Every milestone ends in a state the user can actually use.
 
 1. **Goals by place, logic** (PR 13): find the place of each photo from its coordinates and keep it. Nothing visible yet.
 2. **Goals by place, countries** (PR 14, done): pick a country, "At sea" or "No place information" as a goal.
-3. **Goals by place, province/state, city and seas** (PR 15, [page](https://claude.ai/artifact/22UCRjPCnFVsT47ydvqoxn)): province/state and city first, then seas. The team works the list top down and stops once the measurement exceeds 1,000 lines; the rest moves to the next PR. The place search must handle the 180° meridian (date line) before seas are added.
-4. **The real photo on the sorting card, with zoom**: the user decides about deleting on this card, so it must show the photo itself.
+3. **Goals by place, province/state and city** (PR 15, done, [page](https://claude.ai/artifact/22UCRjPCnFVsT47ydvqoxn)): pick a province/state or a city as a goal.
+4. **Seas and several places as a goal** (PR 16, [page](https://claude.ai/artifact/3dDnPQpzcDzd4XLVkF7DBc)): a sea as a goal instead of "At sea"; several places in one goal, single places can be left out ("Germany without Hamburg"); a chosen place without photos. The team works the list top down and stops once the measurement exceeds 1,000 lines; the rest moves to the next PR.
+5. **The real photo on the sorting card, with zoom**: the user decides about deleting on this card, so it must show the photo itself.
    - **Bug to fix**: the card asks Android for a preview (`ContentResolver.loadThumbnail`). For older camera photos Android returns the tiny thumbnail embedded in the file (120 × 160 px), blown up to full width. A sharp photo then looks unusable, and good photos were rated Trash because of it (found by Uwe on his phone, 2026-12-30).
    - **Check case**: `DSCI0061.JPG` (2304 × 3072 px, embedded thumbnail 120 × 160 px) must look sharp on the card.
    - **Zoom**: pinch with two fingers to look closer before deciding.
