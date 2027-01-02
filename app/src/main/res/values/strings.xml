@@ -131,8 +131,17 @@
     </plurals>
     <string name="place_chosen_below">%1$s · Gewählt: %2$s</string>
     <string name="place_chosen_below_spoken">%1$s, gewählt: %2$s</string>
-    <string name="place_whole">ganz %1$s</string>
-    <string name="place_crumb_chosen">" · Gewählt: %1$s"</string>
+    <!-- Two places of a goal, in the order chosen. -->
+    <string name="place_two">%1$s, %2$s</string>
+    <plurals name="place_more">
+        <item quantity="one">%1$s und %2$d weiterer Ort</item>
+        <item quantity="other">%1$s und %2$d weitere Orte</item>
+    </plurals>
+    <!-- The places ticked on "Wo?" and their photos still to decide, above "Übernehmen". -->
+    <plurals name="place_selected">
+        <item quantity="one">Gewählt: %1$s · %2$d Foto</item>
+        <item quantity="other">Gewählt: %1$s · %2$d Fotos</item>
+    </plurals>
     <string name="place_apply">Übernehmen</string>
     <string name="place_source">Ortsnamen: GeoNames (geonames.org), CC BY 4.0, gekürzt · Meere: Natural Earth</string>
     <plurals name="goal_progress">

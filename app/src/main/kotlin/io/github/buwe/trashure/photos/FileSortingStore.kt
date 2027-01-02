@@ -141,8 +141,14 @@ class FileSortingStore(
 
         /** The line [toGoal] reads back as this goal, led by [kind]. */
         fun Goal.toLine(kind: String = GOAL): String =
-            (listOf(kind, size.name, years.joinToString(LIST_SEPARATOR), place?.text.orEmpty()) +
-                folders.map(Uri::encode))
+            (
+                listOf(
+                    kind,
+                    size.name,
+                    years.joinToString(LIST_SEPARATOR),
+                    places.joinToString(LIST_SEPARATOR, transform = PlaceKey::text),
+                ) + folders.map(Uri::encode)
+            )
                 .joinToString(SEPARATOR)
 
         /** A photo of the round: its [record], then its year and folder, so a goal still knows it after a restart. */
@@ -239,12 +245,14 @@ class FileSortingStore(
         /** The goal these fields of a goal line hold, its kind first. */
         fun List<String>.toGoal(): Goal {
             require(size >= GOAL_MIN_FIELDS) { "Not a goal" }
-            val years = this[2].takeIf { it.isNotEmpty() }?.split(LIST_SEPARATOR).orEmpty()
+
+            // The items of a list field toLine joins; none in an empty one.
+            fun String.items(): List<String> = if (isEmpty()) emptyList() else split(LIST_SEPARATOR)
             return Goal(
                 folders = drop(GOAL_MIN_FIELDS).mapTo(LinkedHashSet(), Uri::decode),
-                years = years.mapTo(LinkedHashSet(), String::toInt),
+                years = this[2].items().mapTo(LinkedHashSet(), String::toInt),
                 size = GoalSize.valueOf(this[1]),
-                place = this[GOAL_PLACE_FIELD].ifEmpty { null }?.let(PlaceKey::of),
+                places = this[GOAL_PLACE_FIELD].items().mapTo(LinkedHashSet(), PlaceKey::of),
             )
         }
 

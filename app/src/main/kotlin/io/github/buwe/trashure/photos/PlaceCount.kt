@@ -35,9 +35,13 @@ fun placesByOpen(
 
 /** The place of a photo in [photos] that [key] takes, to mark the rows above it on "Wo?"; null if none. */
 fun placeOf(
-    key: PlaceKey?,
+    key: PlaceKey,
     photos: List<Photo>,
-): Place? = key?.let { photos.firstNotNullOfOrNull { photo -> photo.place?.takeIf(key::matches) } }
+): Place? = photos.firstNotNullOfOrNull { photo -> photo.place?.takeIf(key::matches) }
+
+/** Each of these places with [placeOf] it in [photos]; one no photo is taken at is left out. */
+fun Set<PlaceKey>.associateWithPlaceIn(photos: List<Photo>): Map<PlaceKey, Place> =
+    mapNotNull { key -> placeOf(key, photos)?.let { key to it } }.toMap()
 
 /** The row of "Wo?" a photo taken at this place counts in. */
 private val Place.row: PlaceKey

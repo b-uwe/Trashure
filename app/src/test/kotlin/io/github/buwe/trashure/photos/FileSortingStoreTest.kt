@@ -101,11 +101,13 @@ class FileSortingStoreTest {
                 Goal(setOf(UNNAMED_FOLDER)),
                 Goal(setOf(UNNAMED_FOLDER), YEARS),
                 // PR 14, item 1: Wo, at every level, alone and together with Was and Wann.
-                Goal(place = PlaceKey.Country("DE")),
-                Goal(setOf(ODD_FOLDER), YEARS, place = PlaceKey.Province("DEU-1572")),
-                Goal(place = PlaceKey.City(2_886_242L)),
-                Goal(place = PlaceKey.Sea(1L)),
-                Goal(place = PlaceKey.NoLocation),
+                Goal(places = setOf(PlaceKey.Country("DE"))),
+                Goal(setOf(ODD_FOLDER), YEARS, places = setOf(PlaceKey.Province("DEU-1572"))),
+                Goal(places = setOf(PlaceKey.City(2_886_242L))),
+                Goal(places = setOf(PlaceKey.Sea(1L))),
+                Goal(places = setOf(PlaceKey.NoLocation)),
+                // PR 16, item 2 (page rev 1798851256-0da2), 9: several places, of every kind.
+                SEVERAL_PLACES,
             )
         goals.forEach { goal ->
             val saved =
@@ -119,6 +121,8 @@ class FileSortingStoreTest {
 
             assertEquals(goal.toString(), saved, store().load())
         }
+        // The first place chosen names the goal ("Hamburg und 3 weitere Orte"), so the order comes back too.
+        assertEquals(SEVERAL_PLACES.places.toList(), store().load().roundGoal?.places?.toList())
     }
 
     // PR 10, items 2 and 3 with many data: a goal of many folders, each named as the phone names it, tabs and
@@ -371,6 +375,20 @@ class FileSortingStoreTest {
     }
 
     private companion object {
+        /** Several places, in the order chosen: neither sorted nor grouped by kind. */
+        val SEVERAL_PLACES =
+            Goal(
+                places =
+                    linkedSetOf(
+                        PlaceKey.City(2_886_242L),
+                        PlaceKey.Sea(1L),
+                        PlaceKey.Country("DE"),
+                        PlaceKey.NoLocation,
+                        PlaceKey.OutsideCities("DEU-1572"),
+                        PlaceKey.Province("DEU-1572"),
+                    ),
+            )
+
         /** Far more Trash carried over than one round holds. */
         const val MANY_CARRIED = 310
         const val PAUSED_ROUND = 10

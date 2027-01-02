@@ -6,20 +6,20 @@ import io.github.buwe.trashure.places.PlaceKey
 /**
  * What the user wants to get through: the photos in any of [folders], in the order chosen, or with none ("Alle")
  * every photo; of those only the ones taken in any of [years], or with none ("Egal") of every year, and only the
- * ones of at least the [size] chosen, and only the ones taken at [place], or with none anywhere: a photo whose place
- * is not read yet, or that has none, fits no place.
+ * ones of at least the [size] chosen, and only the ones taken at any of [places], or with none anywhere: a photo whose
+ * place is not read yet, or that has none, fits no place.
  */
 data class Goal(
     val folders: Set<String> = emptySet(),
     val years: Set<Int> = emptySet(),
     val size: GoalSize = GoalSize.ANY,
-    val place: PlaceKey? = null,
+    val places: Set<PlaceKey> = emptySet(),
 ) {
     fun matches(photo: Photo): Boolean =
         (folders.isEmpty() || photo.folder in folders) &&
             (years.isEmpty() || photo.year in years) &&
             (size == GoalSize.ANY || photo.size >= size.minBytes) &&
-            (place == null || photo.place?.let(place::matches) == true)
+            (places.isEmpty() || photo.place?.let { at -> places.any { it.matches(at) } } == true)
 
     /** The photos of the goal still to decide: none decided as Trash or Treasure, as [nextRound] counts. */
     fun open(

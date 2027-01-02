@@ -34,20 +34,30 @@ class GoalPlaceTest {
 
     @Test
     fun aPlaceTakesThePhotosTakenThereAtTheLevelChosen() {
-        assertEquals(listOf(0, 1, 2), ids(Goal(place = PlaceKey.Country(DE))))
-        assertEquals(listOf(0, 1, 2), ids(Goal(place = PlaceKey.Province(NRW))))
-        assertEquals(listOf(0), ids(Goal(place = PlaceKey.City(KOELN))))
-        assertEquals(listOf(3), ids(Goal(place = PlaceKey.Country(JO))))
-        assertEquals(emptyList<Int>(), ids(Goal(place = PlaceKey.Province("JOR-1"))))
+        assertEquals(listOf(0, 1, 2), ids(Goal(places = setOf(PlaceKey.Country(DE)))))
+        assertEquals(listOf(0, 1, 2), ids(Goal(places = setOf(PlaceKey.Province(NRW)))))
+        assertEquals(listOf(0), ids(Goal(places = setOf(PlaceKey.City(KOELN)))))
+        assertEquals(listOf(3), ids(Goal(places = setOf(PlaceKey.Country(JO)))))
+        assertEquals(emptyList<Int>(), ids(Goal(places = setOf(PlaceKey.Province("JOR-1")))))
     }
 
     // PR 14, item 1: the sea and "Ohne Ortsangabe" are never mixed up, and no country takes either.
     // PR 16, item 1 (page rev 1798851256-0da2), 5: a sea takes neither a photo on land nor one of another sea.
     @Test
     fun eachSeaAndNoLocationAreEachTheirOwnPlace() {
-        assertEquals(listOf(6), ids(Goal(place = PlaceKey.Sea(CARIBBEAN))))
-        assertEquals(listOf(7), ids(Goal(place = PlaceKey.Sea(ATLANTIC))))
-        assertEquals(listOf(4), ids(Goal(place = PlaceKey.NoLocation)))
+        assertEquals(listOf(6), ids(Goal(places = setOf(PlaceKey.Sea(CARIBBEAN)))))
+        assertEquals(listOf(7), ids(Goal(places = setOf(PlaceKey.Sea(ATLANTIC)))))
+        assertEquals(listOf(4), ids(Goal(places = setOf(PlaceKey.NoLocation))))
+    }
+
+    // PR 16, item 2 (page rev 1798851256-0da2), 9 and 17: places of several countries, seas and levels take exactly
+    // the photos of each of them.
+    @Test
+    fun severalPlacesTakeThePhotosOfEachOfThem() {
+        val places = setOf(PlaceKey.City(BONN), PlaceKey.Country(JO), PlaceKey.Sea(ATLANTIC), PlaceKey.NoLocation)
+
+        assertEquals(listOf(1, 3, 4, 7), ids(Goal(places = places)))
+        assertEquals(listOf(0, 1, 2), ids(Goal(places = setOf(PlaceKey.City(KOELN), PlaceKey.Province(NRW)))))
     }
 
     @Test
@@ -59,7 +69,7 @@ class GoalPlaceTest {
     @Test
     fun aPlaceNarrowsFoldersYearsAndSize() {
         val inKoeln = photo(0).copy(place = Place(DE, NRW, KOELN), folder = CAMERA, year = YEAR)
-        val goal = Goal(setOf(CAMERA), setOf(YEAR), GoalSize.ANY, PlaceKey.City(KOELN))
+        val goal = Goal(setOf(CAMERA), setOf(YEAR), GoalSize.ANY, setOf(PlaceKey.City(KOELN)))
 
         assertEquals(true, goal.matches(inKoeln))
         assertEquals(false, goal.matches(inKoeln.copy(folder = "WhatsApp")))

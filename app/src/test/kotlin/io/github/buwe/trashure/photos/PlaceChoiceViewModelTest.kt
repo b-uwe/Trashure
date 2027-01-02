@@ -161,7 +161,7 @@ class PlaceChoiceViewModelTest {
         val vm = granted()
         vm.android(granted = true)
         vm.leavePlaces()
-        val goal = Goal(place = PlaceKey.Country("DE"))
+        val goal = Goal(places = setOf(PlaceKey.Country("DE")))
         val germany = located.filter { it.place == GERMAN_PLACE }.map { it.uri }
         vm.goals.save(goal)
         vm.steps.startRound()

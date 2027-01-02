@@ -110,6 +110,6 @@ sealed interface PlaceKey {
 
 /** Whether [key], the place of a photo taken at [place], lies inside this area, on any level below it. */
 fun PlaceKey.Area.holds(
-    key: PlaceKey?,
+    key: PlaceKey,
     place: Place,
 ): Boolean = generateSequence(below(place)) { (it as? PlaceKey.Area)?.below(place) }.any { it == key }
